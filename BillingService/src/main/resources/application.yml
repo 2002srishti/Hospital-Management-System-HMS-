@@ -1,0 +1,73 @@
+server:
+  port: ${SERVER_PORT:8084}
+
+spring:
+  application:
+    name: billingservice
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/billingservice}
+    username: ${DATABASE_USERNAME:postgres}
+    password: ${DATABASE_PASSWORD:postgres}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: billing-service
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      auto-offset-reset: earliest
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/realms/chikitsaspace}
+          jwk-set-uri: ${KEYCLOAK_JWKS_URI:http://localhost:8080/realms/chikitsaspace/protocol/openid-connect/certs}
+
+services:
+  user-url: ${USER_SERVICE_URL:http://localhost:8082}
+  appointment-url: ${APPOINTMENT_SERVICE_URL:http://localhost:8083}
+
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  kafka:
+    appointment-topic: ${APPOINTMENT_TOPIC:appointment.events}
+  authorization:
+    roles:
+      ADMIN:
+        INVOICE_VIEW: ALL
+        INVOICE_MANAGE: ALL
+        PAYMENT_VIEW: ALL
+        PAYMENT_REFUND: ALL
+      SUPER_ADMIN:
+        INVOICE_VIEW: ALL
+        INVOICE_MANAGE: ALL
+        PAYMENT_VIEW: ALL
+        PAYMENT_REFUND: ALL
+      RECEPTIONIST:
+        INVOICE_VIEW: ALL
+        INVOICE_MANAGE: ALL
+        PAYMENT_VIEW: ALL
+      PATIENT:
+        INVOICE_VIEW: SELF
+        PAYMENT_VIEW: SELF
+        PAYMENT_CREATE: SELF
+      DOCTOR:
+        INVOICE_VIEW: SELF
+
+billing:
+  auto-invoice-enabled: ${AUTO_INVOICE_ENABLED:false}
+  default-appointment-amount: ${DEFAULT_APPOINTMENT_AMOUNT:0.00}
+  webhook-secret: ${PAYMENT_WEBHOOK_SECRET:}
+
+springdoc:
+  swagger-ui:
+    url: /api-specs/billingservice.yaml
+    disable-swagger-default-url: true
+  api-docs:
+    path: /v3/api-docs

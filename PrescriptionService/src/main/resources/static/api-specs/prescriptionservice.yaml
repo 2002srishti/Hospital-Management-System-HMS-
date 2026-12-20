@@ -1,0 +1,306 @@
+openapi: 3.1.0
+info:
+  title: ChikitsaSpace Prescription Service API
+  description: Prescription and prescription-item management. Patient, doctor, and appointment references are checked against their owning services. Creation publishes a prescription event after the database transaction commits.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8085
+    description: Local development
+tags:
+  - name: Prescriptions
+  - name: Prescription items
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/prescriptions:
+    post:
+      tags: [Prescriptions]
+      summary: Create a prescription
+      operationId: createPrescription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PrescriptionRequest'}
+      responses:
+        '201':
+          description: Prescription created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Prescription'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '502': {$ref: '#/components/responses/DependencyFailure'}
+    get:
+      tags: [Prescriptions]
+      summary: Search prescriptions by patient, doctor, or appointment
+      operationId: searchPrescriptions
+      parameters:
+        - {name: patientId, in: query, schema: {type: string, format: uuid}}
+        - {name: doctorId, in: query, schema: {type: string, format: uuid}}
+        - {name: appointmentId, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Matching prescriptions
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Prescription'}}
+  /api/v1/prescriptions/patient/{patientId}:
+    get:
+      tags: [Prescriptions]
+      summary: List prescriptions for a patient
+      operationId: listPatientPrescriptions
+      parameters: [{$ref: '#/components/parameters/PatientId'}]
+      responses:
+        '200':
+          description: Prescriptions
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Prescription'}}
+  /api/v1/prescriptions/doctor/{doctorId}:
+    get:
+      tags: [Prescriptions]
+      summary: List prescriptions for a doctor
+      operationId: listDoctorPrescriptions
+      parameters: [{$ref: '#/components/parameters/DoctorId'}]
+      responses:
+        '200':
+          description: Prescriptions
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Prescription'}}
+  /api/v1/prescriptions/appointment/{appointmentId}:
+    get:
+      tags: [Prescriptions]
+      summary: Get prescription for an appointment
+      operationId: getPrescriptionByAppointment
+      parameters:
+        - {name: appointmentId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Matching prescriptions
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Prescription'}}
+  /api/v1/prescriptions/{id}:
+    get:
+      tags: [Prescriptions]
+      summary: Get a prescription
+      operationId: getPrescription
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Prescription details
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Prescription'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    put:
+      tags: [Prescriptions]
+      summary: Update prescription diagnosis, notes, or items
+      operationId: updatePrescription
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PrescriptionRequest'}
+      responses:
+        '200':
+          description: Updated prescription
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Prescription'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/prescriptions/{id}/status:
+    patch:
+      tags: [Prescriptions]
+      summary: Change prescription status
+      operationId: updatePrescriptionStatus
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties: {status: {$ref: '#/components/schemas/PrescriptionStatus'}}
+      responses:
+        '200':
+          description: Updated prescription
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Prescription'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/prescriptions/{id}/items:
+    get:
+      tags: [Prescription items]
+      summary: List prescription items
+      operationId: listPrescriptionItems
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Prescription items
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/PrescriptionItem'}}
+    post:
+      tags: [Prescription items]
+      summary: Add a medication item
+      operationId: addPrescriptionItem
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PrescriptionItemRequest'}
+      responses:
+        '201':
+          description: Item created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrescriptionItem'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/prescriptions/{id}/items/{itemId}:
+    put:
+      tags: [Prescription items]
+      summary: Update a medication item
+      operationId: updatePrescriptionItem
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+        - {name: itemId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PrescriptionItemRequest'}
+      responses:
+        '200':
+          description: Updated item
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrescriptionItem'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      tags: [Prescription items]
+      summary: Remove a medication item
+      operationId: removePrescriptionItem
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+        - {name: itemId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Item removed}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/prescriptions/{id}/download:
+    get:
+      tags: [Prescriptions]
+      summary: Download a prescription PDF
+      operationId: downloadPrescription
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Prescription PDF
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+        '404': {$ref: '#/components/responses/NotFound'}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    PatientId:
+      name: patientId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    DoctorId:
+      name: doctorId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+  schemas:
+    PrescriptionStatus:
+      type: string
+      enum: [DRAFT, ACTIVE, COMPLETED, CANCELLED]
+    DosageFrequency:
+      type: string
+      enum: [ONCE_DAILY, TWICE_DAILY, THREE_TIMES_DAILY, FOUR_TIMES_DAILY, AS_NEEDED]
+    MedicationDurationUnit:
+      type: string
+      enum: [DAYS, WEEKS, MONTHS]
+    PrescriptionRequest:
+      type: object
+      required: [patientId, doctorId, appointmentId, diagnosis]
+      properties:
+        patientId: {type: string, format: uuid}
+        doctorId: {type: string, format: uuid}
+        appointmentId: {type: string, format: uuid}
+        diagnosis: {type: string, minLength: 1, maxLength: 500}
+        notes: {type: [string, 'null'], maxLength: 2000}
+        items:
+          type: [array, 'null']
+          items: {$ref: '#/components/schemas/PrescriptionItemRequest'}
+    PrescriptionItemRequest:
+      type: object
+      required: [medicineName, dosage, frequency, duration, durationUnit]
+      properties:
+        medicineName: {type: string, minLength: 1, maxLength: 160}
+        dosage: {type: string, minLength: 1, maxLength: 100}
+        frequency: {$ref: '#/components/schemas/DosageFrequency'}
+        duration: {type: integer, minimum: 1}
+        durationUnit: {$ref: '#/components/schemas/MedicationDurationUnit'}
+        instructions: {type: [string, 'null'], maxLength: 500}
+    PrescriptionItem:
+      allOf:
+        - {$ref: '#/components/schemas/PrescriptionItemRequest'}
+        - type: object
+          properties:
+            id: {type: string, format: uuid}
+    Prescription:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        patientId: {type: string, format: uuid}
+        doctorId: {type: string, format: uuid}
+        appointmentId: {type: string, format: uuid}
+        diagnosis: {type: string}
+        notes: {type: [string, 'null']}
+        status: {$ref: '#/components/schemas/PrescriptionStatus'}
+        items: {type: array, items: {$ref: '#/components/schemas/PrescriptionItem'}}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+    ErrorResponse:
+      type: object
+      properties:
+        timestamp: {type: string, format: date-time}
+        status: {type: integer}
+        error: {type: string}
+        message: {type: string}
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    NotFound:
+      description: Prescription or item not found
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    Conflict:
+      description: Prescription state conflict
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    DependencyFailure:
+      description: User or Appointment Service request failed
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}

@@ -1,0 +1,538 @@
+openapi: 3.1.0
+info:
+  title: ChikitsaSpace User Service API
+  description: User profiles, departments, and doctor/patient directory APIs. Identity and authentication are managed by Keycloak and Auth Service.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8082
+    description: Local development
+tags:
+  - name: User profiles
+  - name: Departments
+  - name: Directory
+  - name: Internal provisioning
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/users:
+    post:
+      tags: [User profiles]
+      summary: Create a user profile (Auth Service only)
+      operationId: createUserProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UserProfileRequest'}
+      responses:
+        '201':
+          description: Profile created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    get:
+      tags: [User profiles]
+      summary: Search profiles by type or department
+      operationId: listUserProfiles
+      parameters:
+        - {name: userType, in: query, schema: {$ref: '#/components/schemas/UserType'}}
+        - {name: departmentId, in: query, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Size'}
+      responses:
+        '200':
+          description: Profile page
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfilePage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/users/search:
+    get:
+      tags: [User profiles]
+      summary: Search profiles by name or email
+      operationId: searchUserProfiles
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 255}}
+        - {name: userType, in: query, schema: {$ref: '#/components/schemas/UserType'}}
+        - {name: departmentId, in: query, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Size'}
+      responses:
+        '200':
+          description: Matching profile page
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfilePage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/users/type/{userType}:
+    get:
+      tags: [User profiles]
+      summary: List profiles of one user type
+      operationId: listUsersByType
+      parameters:
+        - {name: userType, in: path, required: true, schema: {$ref: '#/components/schemas/UserType'}}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Size'}
+      responses:
+        '200':
+          description: Profile page
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfilePage'}
+  /api/v1/users/me:
+    get:
+      tags: [User profiles]
+      summary: Get the profile linked to the caller's JWT
+      operationId: getMyProfile
+      responses:
+        '200':
+          description: Current profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [User profiles]
+      summary: Update the authenticated user's own profile
+      operationId: updateMyProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateMyProfileRequest'}
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/users/{id}:
+    get:
+      tags: [User profiles]
+      summary: Get a profile by ID
+      operationId: getUserProfile
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: User profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    put:
+      tags: [User profiles]
+      summary: Update profile fields
+      operationId: updateUserProfile
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UserProfileUpdateRequest'}
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      tags: [User profiles]
+      summary: Deactivate a profile
+      operationId: deactivateUserProfile
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '204': {description: Profile deactivated}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/users/{id}/eligibility:
+    get:
+      tags: [User profiles]
+      summary: Get minimal profile facts for prescription validation
+      description: Restricted to doctors and administrators. Returns no contact or address information.
+      operationId: getUserEligibility
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Profile eligibility facts
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserEligibility'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/users/{id}/status:
+    patch:
+      tags: [User profiles]
+      summary: Change profile active status
+      operationId: setUserProfileStatus
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [active]
+              properties: {active: {type: boolean}}
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+  /api/v1/internal/users/provision:
+    post:
+      tags: [Internal provisioning]
+      summary: Provision a profile with a service-account token
+      description: Restricted to the Auth Service realm role. This is used after Keycloak authenticates and verifies the identity.
+      operationId: provisionUserProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UserProfileRequest'}
+      responses:
+        '201':
+          description: Profile provisioned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/departments:
+    post:
+      tags: [Departments]
+      summary: Create a department
+      operationId: createDepartment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DepartmentRequest'}
+      responses:
+        '201':
+          description: Department created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Department'}
+    get:
+      tags: [Departments]
+      summary: List departments
+      operationId: listDepartments
+      responses:
+        '200':
+          description: Department list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Department'}
+  /api/v1/departments/{id}:
+    get:
+      tags: [Departments]
+      summary: Get a department
+      operationId: getDepartment
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Department details
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Department'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    put:
+      tags: [Departments]
+      summary: Update a department
+      operationId: updateDepartment
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DepartmentRequest'}
+      responses:
+        '200':
+          description: Updated department
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Department'}
+    delete:
+      tags: [Departments]
+      summary: Deactivate a department
+      operationId: deactivateDepartment
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '204': {description: Department deactivated}
+  /api/v1/departments/{id}/doctors:
+    get:
+      tags: [Departments]
+      summary: List doctors in a department
+      operationId: listDepartmentDoctors
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Doctor profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/UserProfile'}
+  /api/v1/doctors:
+    get:
+      tags: [Directory]
+      summary: List doctors
+      operationId: listDoctors
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Size'}
+      responses:
+        '200':
+          description: Doctor page
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfilePage'}
+  /api/v1/doctors/{id}:
+    get:
+      tags: [Directory]
+      summary: Get a doctor profile
+      operationId: getDoctor
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Doctor profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+  /api/v1/doctors/department/{departmentId}:
+    get:
+      tags: [Directory]
+      summary: List doctors by department
+      operationId: listDoctorsByDepartment
+      parameters:
+        - {name: departmentId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Size'}
+      responses:
+        '200':
+          description: Doctor page
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfilePage'}
+  /api/v1/doctors/{id}/availability:
+    get:
+      tags: [Directory]
+      summary: Get a doctor's availability from Appointment Service
+      operationId: getDoctorAvailability
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Availability data
+          content:
+            application/json:
+              schema: {type: array, items: {type: object, additionalProperties: true}}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/patients:
+    get:
+      tags: [Directory]
+      summary: List patient profiles
+      operationId: listPatients
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Size'}
+      responses:
+        '200':
+          description: Patient page
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfilePage'}
+  /api/v1/patients/{id}:
+    get:
+      tags: [Directory]
+      summary: Get a patient profile
+      operationId: getPatient
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Patient profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+  /api/v1/patients/{id}/profile:
+    get:
+      tags: [Directory]
+      summary: Get a patient's profile
+      operationId: getPatientProfile
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Patient profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+  /api/v1/patients/{id}/appointments:
+    get:
+      tags: [Directory]
+      summary: Get a patient's appointments from Appointment Service
+      operationId: getPatientAppointments
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Appointments
+          content:
+            application/json:
+              schema: {type: array, items: {type: object, additionalProperties: true}}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    Page:
+      name: page
+      in: query
+      schema: {type: integer, minimum: 0, default: 0}
+    Size:
+      name: size
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+  schemas:
+    UserType:
+      type: string
+      enum: [SUPER_ADMIN, ADMIN, DOCTOR, PATIENT, RECEPTIONIST, LAB_TECHNICIAN, PHARMACIST]
+    UserProfileRequest:
+      type: object
+      required: [firstName, lastName, email, userType]
+      properties:
+        firstName: {type: string, minLength: 1, maxLength: 80}
+        lastName: {type: string, minLength: 1, maxLength: 80}
+        email: {type: string, format: email, maxLength: 254}
+        phone: {type: [string, 'null'], maxLength: 32}
+        userType: {$ref: '#/components/schemas/UserType'}
+        keycloakUserId: {type: [string, 'null'], maxLength: 255}
+        departmentId: {type: [string, 'null'], format: uuid}
+        addressLine1: {type: [string, 'null'], maxLength: 255}
+        addressLine2: {type: [string, 'null'], maxLength: 255}
+        city: {type: [string, 'null'], maxLength: 120}
+        state: {type: [string, 'null'], maxLength: 120}
+        postalCode: {type: [string, 'null'], maxLength: 32}
+        country: {type: [string, 'null'], maxLength: 120}
+    UserProfileUpdateRequest:
+      type: object
+      properties:
+        firstName: {type: [string, 'null']}
+        lastName: {type: [string, 'null']}
+        phone: {type: [string, 'null']}
+        departmentId: {type: [string, 'null'], format: uuid}
+        addressLine1: {type: [string, 'null']}
+        addressLine2: {type: [string, 'null']}
+        city: {type: [string, 'null']}
+        state: {type: [string, 'null']}
+        postalCode: {type: [string, 'null']}
+        country: {type: [string, 'null']}
+    UpdateMyProfileRequest:
+      type: object
+      properties:
+        firstName: {type: [string, 'null']}
+        lastName: {type: [string, 'null']}
+        phone: {type: [string, 'null']}
+        addressLine1: {type: [string, 'null']}
+        addressLine2: {type: [string, 'null']}
+        city: {type: [string, 'null']}
+        state: {type: [string, 'null']}
+        postalCode: {type: [string, 'null']}
+        country: {type: [string, 'null']}
+    UserProfile:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        firstName: {type: string}
+        lastName: {type: string}
+        email: {type: string, format: email}
+        phone: {type: [string, 'null']}
+        userType: {$ref: '#/components/schemas/UserType'}
+        active: {type: boolean}
+        departmentId: {type: [string, 'null'], format: uuid}
+        departmentName: {type: [string, 'null']}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+    UserEligibility:
+      type: object
+      required: [id, userType, active]
+      properties:
+        id: {type: string, format: uuid}
+        userType: {$ref: '#/components/schemas/UserType'}
+        active: {type: boolean}
+    DepartmentRequest:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        description: {type: [string, 'null'], maxLength: 1000}
+    Department:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        description: {type: [string, 'null']}
+        active: {type: boolean}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+    ProfilePage:
+      type: object
+      properties:
+        content: {type: array, items: {$ref: '#/components/schemas/UserProfile'}}
+        totalElements: {type: integer, format: int64}
+        totalPages: {type: integer}
+        size: {type: integer}
+        number: {type: integer}
+        first: {type: boolean}
+        last: {type: boolean}
+    ErrorResponse:
+      type: object
+      properties:
+        timestamp: {type: string, format: date-time}
+        status: {type: integer}
+        error: {type: string}
+        message: {type: string}
+  responses:
+    BadRequest:
+      description: Invalid input
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    Unauthorized:
+      description: Missing or invalid token
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    Forbidden:
+      description: Role or service account is not authorized
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    Conflict:
+      description: Resource conflicts with an existing record
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    ServiceUnavailable:
+      description: Appointment Service is unavailable
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}

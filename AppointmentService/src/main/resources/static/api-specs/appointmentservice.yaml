@@ -1,0 +1,379 @@
+openapi: 3.1.0
+info:
+  title: ChikitsaSpace Appointment Service API
+  description: Appointment scheduling, doctor availability, and appointment search. Patient, doctor, and department IDs are validated against User Service. Appointment events are published to Kafka after persistence through an outbox.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8083
+    description: Local development
+tags:
+  - name: Appointments
+  - name: Availability
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/appointments:
+    post:
+      tags: [Appointments]
+      summary: Request an appointment
+      operationId: createAppointment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AppointmentRequest'}
+      responses:
+        '201':
+          description: Appointment created in PENDING status
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppointmentDetails'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '502': {$ref: '#/components/responses/DependencyFailure'}
+    get:
+      tags: [Appointments]
+      summary: Search appointments
+      operationId: searchAppointments
+      parameters:
+        - {name: patientId, in: query, schema: {type: string, format: uuid}}
+        - {name: doctorId, in: query, schema: {type: string, format: uuid}}
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/AppointmentStatus'}}
+        - {name: fromDate, in: query, schema: {type: string, format: date}}
+        - {name: toDate, in: query, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Matching appointments
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Appointment'}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /api/v1/appointments/today:
+    get:
+      tags: [Appointments]
+      summary: List today's appointments
+      operationId: getTodayAppointments
+      responses:
+        '200':
+          description: Today's appointments
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Appointment'}}
+  /api/v1/appointments/patient/{patientId}:
+    get:
+      tags: [Appointments]
+      summary: List appointments for a patient
+      operationId: getPatientAppointments
+      parameters: [{$ref: '#/components/parameters/PatientId'}]
+      responses:
+        '200':
+          description: Patient appointments
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Appointment'}}
+  /api/v1/appointments/doctor/{doctorId}:
+    get:
+      tags: [Appointments]
+      summary: List appointments for a doctor
+      operationId: getDoctorAppointments
+      parameters: [{$ref: '#/components/parameters/DoctorId'}]
+      responses:
+        '200':
+          description: Doctor appointments
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Appointment'}}
+  /api/v1/appointments/{id}:
+    get:
+      tags: [Appointments]
+      summary: Get appointment details
+      operationId: getAppointment
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Appointment details
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppointmentDetails'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    put:
+      tags: [Appointments]
+      summary: Update a pending or confirmed appointment
+      operationId: updateAppointment
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AppointmentUpdateRequest'}
+      responses:
+        '200':
+          description: Updated appointment
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppointmentDetails'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/appointments/{id}/cancel:
+    patch:
+      tags: [Appointments]
+      summary: Cancel an appointment
+      operationId: cancelAppointment
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CancellationRequest'}
+      responses:
+        '200':
+          description: Cancelled appointment
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppointmentDetails'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/appointments/{id}/reschedule:
+    patch:
+      tags: [Appointments]
+      summary: Reschedule an appointment
+      operationId: rescheduleAppointment
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RescheduleRequest'}
+      responses:
+        '200':
+          description: Rescheduled appointment
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppointmentDetails'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/appointments/{id}/status:
+    patch:
+      tags: [Appointments]
+      summary: Update appointment status
+      operationId: updateAppointmentStatus
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties: {status: {$ref: '#/components/schemas/AppointmentStatus'}}
+      responses:
+        '200':
+          description: Updated appointment
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppointmentDetails'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/availability:
+    post:
+      tags: [Availability]
+      summary: Add a doctor's recurring availability window
+      operationId: addDoctorAvailability
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AvailabilityRequest'}
+      responses:
+        '201':
+          description: Availability created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Availability'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /api/v1/availability/doctor/{doctorId}:
+    get:
+      tags: [Availability]
+      summary: List active availability windows for a doctor
+      operationId: getDoctorAvailability
+      parameters: [{$ref: '#/components/parameters/DoctorId'}]
+      responses:
+        '200':
+          description: Availability windows
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Availability'}}
+  /api/v1/availability/{id}:
+    put:
+      tags: [Availability]
+      summary: Update an availability window
+      operationId: updateDoctorAvailability
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AvailabilityRequest'}
+      responses:
+        '200':
+          description: Updated availability
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Availability'}
+    delete:
+      tags: [Availability]
+      summary: Deactivate an availability window
+      operationId: deactivateDoctorAvailability
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '204': {description: Availability deactivated}
+  /api/v1/availability/slots:
+    get:
+      tags: [Availability]
+      summary: Get unbooked slots for a doctor on a date
+      operationId: getAvailableSlots
+      parameters:
+        - {$ref: '#/components/parameters/DoctorIdQuery'}
+        - {name: date, in: query, required: true, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Available start and end times
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/TimeSlot'}}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    PatientId:
+      name: patientId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    DoctorId:
+      name: doctorId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    DoctorIdQuery:
+      name: doctorId
+      in: query
+      required: true
+      schema: {type: string, format: uuid}
+  schemas:
+    AppointmentStatus:
+      type: string
+      enum: [PENDING, CONFIRMED, CANCELLED, COMPLETED, RESCHEDULED, NO_SHOW]
+    AppointmentType:
+      type: string
+      enum: [IN_PERSON, ONLINE, FOLLOW_UP, EMERGENCY]
+    AppointmentRequest:
+      type: object
+      required: [patientId, doctorId, departmentId, appointmentDate, startTime, appointmentType]
+      properties:
+        patientId: {type: string, format: uuid}
+        doctorId: {type: string, format: uuid}
+        departmentId: {type: string, format: uuid}
+        appointmentDate: {type: string, format: date}
+        startTime: {type: string, format: time}
+        appointmentType: {$ref: '#/components/schemas/AppointmentType'}
+        reason: {type: [string, 'null'], maxLength: 1000}
+    AppointmentUpdateRequest:
+      type: object
+      properties:
+        appointmentDate: {type: [string, 'null'], format: date}
+        startTime: {type: [string, 'null'], format: time}
+        appointmentType: {type: [string, 'null'], enum: [IN_PERSON, ONLINE, FOLLOW_UP, EMERGENCY]}
+        reason: {type: [string, 'null'], maxLength: 1000}
+    RescheduleRequest:
+      type: object
+      required: [appointmentDate, startTime]
+      properties:
+        appointmentDate: {type: string, format: date}
+        startTime: {type: string, format: time}
+    CancellationRequest:
+      type: object
+      properties:
+        reason: {type: [string, 'null'], enum: [PATIENT_REQUEST, DOCTOR_UNAVAILABLE, RESCHEDULED, OTHER]}
+        notes: {type: [string, 'null']}
+    AvailabilityRequest:
+      type: object
+      required: [doctorId, dayOfWeek, startTime, endTime, effectiveFrom]
+      properties:
+        doctorId: {type: string, format: uuid}
+        dayOfWeek: {type: string, enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]}
+        startTime: {type: string, format: time}
+        endTime: {type: string, format: time}
+        slotDurationMinutes: {type: [integer, 'null'], minimum: 5, maximum: 240, default: 30}
+        effectiveFrom: {type: string, format: date}
+        effectiveTo: {type: [string, 'null'], format: date}
+    Availability:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        doctorId: {type: string, format: uuid}
+        dayOfWeek: {type: string}
+        startTime: {type: string, format: time}
+        endTime: {type: string, format: time}
+        slotDurationMinutes: {type: integer}
+        effectiveFrom: {type: string, format: date}
+        effectiveTo: {type: [string, 'null'], format: date}
+        active: {type: boolean}
+    Appointment:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        patientId: {type: string, format: uuid}
+        doctorId: {type: string, format: uuid}
+        departmentId: {type: string, format: uuid}
+        appointmentDate: {type: string, format: date}
+        startTime: {type: string, format: time}
+        endTime: {type: string, format: time}
+        appointmentType: {$ref: '#/components/schemas/AppointmentType'}
+        status: {$ref: '#/components/schemas/AppointmentStatus'}
+        reason: {type: [string, 'null']}
+    AppointmentDetails:
+      allOf:
+        - {$ref: '#/components/schemas/Appointment'}
+        - type: object
+          properties:
+            cancellationReason: {type: [string, 'null'], enum: [PATIENT_REQUEST, DOCTOR_UNAVAILABLE, RESCHEDULED, OTHER]}
+            createdAt: {type: string, format: date-time}
+            updatedAt: {type: string, format: date-time}
+    TimeSlot:
+      type: object
+      properties:
+        startTime: {type: string, format: time}
+        endTime: {type: string, format: time}
+    ErrorResponse:
+      type: object
+      properties:
+        timestamp: {type: string, format: date-time}
+        status: {type: integer}
+        error: {type: string}
+        message: {type: string}
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    NotFound:
+      description: Appointment or availability was not found
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    Conflict:
+      description: The requested state or time conflicts with scheduling rules
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    DependencyFailure:
+      description: User Service validation failed
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}

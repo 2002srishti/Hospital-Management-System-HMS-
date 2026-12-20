@@ -1,0 +1,78 @@
+server:
+  port: ${SERVER_PORT:8081}
+
+spring:
+  application:
+    name: authservice
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/authservice}
+    username: ${DATABASE_USERNAME:postgres}
+    password: ${DATABASE_PASSWORD:postgres}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/realms/chikitsaspace}
+          jwk-set-uri: ${KEYCLOAK_JWKS_URI:http://localhost:8080/realms/chikitsaspace/protocol/openid-connect/certs}
+
+keycloak:
+  base-url: ${KEYCLOAK_BASE_URL:http://localhost:8080}
+  realm: ${KEYCLOAK_REALM:chikitsaspace}
+  client-id: ${KEYCLOAK_CLIENT_ID:auth-service}
+  client-secret: ${KEYCLOAK_CLIENT_SECRET:}
+  user-client-id: ${KEYCLOAK_USER_CLIENT_ID:hms-web}
+  service-token-url: ${KEYCLOAK_SERVICE_TOKEN_URL:http://localhost:8080/realms/chikitsaspace/protocol/openid-connect/token}
+  service-client-id: ${KEYCLOAK_SERVICE_CLIENT_ID:${KEYCLOAK_CLIENT_ID:auth-service}}
+  service-client-secret: ${KEYCLOAK_SERVICE_CLIENT_SECRET:${KEYCLOAK_CLIENT_SECRET:}}
+
+services:
+  user-url: ${USER_SERVICE_URL:http://localhost:8082}
+
+app:
+  bootstrap:
+    enabled: ${ADMIN_BOOTSTRAP_ENABLED:false}
+    secret: ${ADMIN_BOOTSTRAP_SECRET:}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  authorization:
+    roles:
+      AUTH_SERVICE:
+        USER_PROVISION: ALL
+      ADMIN:
+        USER_VIEW: ALL
+        ROLE_VIEW: ALL
+        ROLE_ASSIGN: ALL
+        ACCOUNT_STATUS_EDIT: ALL
+        USER_PROVISION: ALL
+      SUPER_ADMIN:
+        USER_VIEW: ALL
+        ROLE_VIEW: ALL
+        ROLE_ASSIGN: ALL
+        ACCOUNT_STATUS_EDIT: ALL
+        USER_PROVISION: ALL
+      DOCTOR:
+        USER_VIEW: SELF
+        ROLE_VIEW: SELF
+      PATIENT:
+        USER_VIEW: SELF
+        ROLE_VIEW: SELF
+      RECEPTIONIST:
+        USER_VIEW: ALL
+        ROLE_VIEW: ALL
+      LAB_TECHNICIAN:
+        USER_VIEW: SELF
+      PHARMACIST:
+        USER_VIEW: SELF
+
+springdoc:
+  swagger-ui:
+    url: /api-specs/authservice.yaml
+    disable-swagger-default-url: true
+  api-docs:
+    path: /v3/api-docs

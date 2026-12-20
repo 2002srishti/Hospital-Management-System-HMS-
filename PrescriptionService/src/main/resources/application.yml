@@ -1,0 +1,65 @@
+server:
+  port: ${SERVER_PORT:8085}
+
+spring:
+  application:
+    name: prescriptionservice
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/prescriptionservice}
+    username: ${DATABASE_USERNAME:postgres}
+    password: ${DATABASE_PASSWORD:postgres}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/realms/chikitsaspace}
+          jwk-set-uri: ${KEYCLOAK_JWKS_URI:http://localhost:8080/realms/chikitsaspace/protocol/openid-connect/certs}
+
+services:
+  user-url: ${USER_SERVICE_URL:http://localhost:8082}
+  appointment-url: ${APPOINTMENT_SERVICE_URL:http://localhost:8083}
+
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  kafka:
+    prescription-topic: ${PRESCRIPTION_TOPIC:prescription.events}
+  authorization:
+    roles:
+      ADMIN:
+        PRESCRIPTION_VIEW: ALL
+        PRESCRIPTION_CREATE: ALL
+        PRESCRIPTION_EDIT: ALL
+        PRESCRIPTION_CANCEL: ALL
+      SUPER_ADMIN:
+        PRESCRIPTION_VIEW: ALL
+        PRESCRIPTION_CREATE: ALL
+        PRESCRIPTION_EDIT: ALL
+        PRESCRIPTION_CANCEL: ALL
+      DOCTOR:
+        PRESCRIPTION_VIEW: SELF
+        PRESCRIPTION_CREATE: SELF
+        PRESCRIPTION_EDIT: SELF
+        PRESCRIPTION_CANCEL: SELF
+      PATIENT:
+        PRESCRIPTION_VIEW: SELF
+      PHARMACIST:
+        PRESCRIPTION_VIEW: ALL
+
+springdoc:
+  swagger-ui:
+    url: /api-specs/prescriptionservice.yaml
+    disable-swagger-default-url: true
+  api-docs:
+    path: /v3/api-docs

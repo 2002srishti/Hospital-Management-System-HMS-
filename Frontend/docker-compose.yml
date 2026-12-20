@@ -1,0 +1,39 @@
+name: chikitsaspace-frontend
+
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_KEYCLOAK_URL: ${NEXT_PUBLIC_KEYCLOAK_URL:-http://localhost:8080}
+        NEXT_PUBLIC_KEYCLOAK_REALM: ${NEXT_PUBLIC_KEYCLOAK_REALM:-chikitsaspace}
+        NEXT_PUBLIC_KEYCLOAK_CLIENT_ID: ${NEXT_PUBLIC_KEYCLOAK_CLIENT_ID:-hms-web}
+        NEXT_PUBLIC_AUTH_API_URL: ${NEXT_PUBLIC_AUTH_API_URL:-http://localhost:8081}
+        NEXT_PUBLIC_USER_API_URL: ${NEXT_PUBLIC_USER_API_URL:-http://localhost:8082}
+        NEXT_PUBLIC_APPOINTMENT_API_URL: ${NEXT_PUBLIC_APPOINTMENT_API_URL:-http://localhost:8083}
+        NEXT_PUBLIC_BILLING_API_URL: ${NEXT_PUBLIC_BILLING_API_URL:-http://localhost:8084}
+        NEXT_PUBLIC_PRESCRIPTION_API_URL: ${NEXT_PUBLIC_PRESCRIPTION_API_URL:-http://localhost:8085}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      # Server-side calls from the container to services published by the root Compose stack.
+      KEYCLOAK_INTERNAL_URL: ${KEYCLOAK_INTERNAL_URL:-http://host.docker.internal:8080}
+      AUTH_API_URL: ${DOCKER_AUTH_API_URL:-http://host.docker.internal:8081}
+      KEYCLOAK_GOOGLE_IDP_ALIAS: ${KEYCLOAK_GOOGLE_IDP_ALIAS:-google}
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

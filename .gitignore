@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+**/build/
+**/target/
+node_modules/
+.next/
+*.tsbuildinfo
+.gradle/
+**/.gradle/
+.tools/
+*.log

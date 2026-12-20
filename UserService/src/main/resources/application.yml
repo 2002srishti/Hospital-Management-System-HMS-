@@ -1,0 +1,89 @@
+server:
+  port: ${SERVER_PORT:8082}
+
+spring:
+  application:
+    name: userservice
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/userservice}
+    username: ${DATABASE_USERNAME:postgres}
+    password: ${DATABASE_PASSWORD:postgres}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/realms/chikitsaspace}
+          jwk-set-uri: ${KEYCLOAK_JWKS_URI:http://localhost:8080/realms/chikitsaspace/protocol/openid-connect/certs}
+
+services:
+  appointment-url: ${APPOINTMENT_SERVICE_URL:http://localhost:8083}
+
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  authorization:
+    roles:
+      AUTH_SERVICE:
+        USER_PROVISION: ALL
+      ADMIN:
+        PROFILE_VIEW: ALL
+        PROFILE_EDIT: ALL
+        USER_VIEW: ALL
+        USER_EDIT: ALL
+        USER_PROVISION: ALL
+        DOCTOR_DIRECTORY_VIEW: ALL
+        DEPARTMENT_VIEW: ALL
+        DEPARTMENT_MANAGE: ALL
+        PROFILE_ELIGIBILITY_VIEW: ALL
+      SUPER_ADMIN:
+        PROFILE_VIEW: ALL
+        PROFILE_EDIT: ALL
+        USER_VIEW: ALL
+        USER_EDIT: ALL
+        USER_PROVISION: ALL
+        DOCTOR_DIRECTORY_VIEW: ALL
+        DEPARTMENT_VIEW: ALL
+        DEPARTMENT_MANAGE: ALL
+        PROFILE_ELIGIBILITY_VIEW: ALL
+      DOCTOR:
+        PROFILE_VIEW: SELF
+        PROFILE_EDIT: SELF
+        USER_VIEW: SELF
+        USER_EDIT: SELF
+        APPOINTMENT_VIEW: SELF
+        DOCTOR_DIRECTORY_VIEW: ALL
+        DEPARTMENT_VIEW: ALL
+        PROFILE_ELIGIBILITY_VIEW: ALL
+      PATIENT:
+        PROFILE_VIEW: SELF
+        PROFILE_EDIT: SELF
+        USER_VIEW: SELF
+        USER_EDIT: SELF
+        APPOINTMENT_VIEW: SELF
+        DOCTOR_DIRECTORY_VIEW: ALL
+        DEPARTMENT_VIEW: ALL
+      RECEPTIONIST:
+        PROFILE_VIEW: ALL
+        USER_VIEW: ALL
+        USER_EDIT: ALL
+        DOCTOR_DIRECTORY_VIEW: ALL
+        DEPARTMENT_VIEW: ALL
+      LAB_TECHNICIAN:
+        PROFILE_VIEW: SELF
+        USER_VIEW: SELF
+      PHARMACIST:
+        PROFILE_VIEW: SELF
+        USER_VIEW: SELF
+
+springdoc:
+  swagger-ui:
+    url: /api-specs/userservice.yaml
+    disable-swagger-default-url: true
+  api-docs:
+    path: /v3/api-docs

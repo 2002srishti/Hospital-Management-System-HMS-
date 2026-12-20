@@ -1,0 +1,7 @@
+rootProject.name = 'hms-services'
+
+include 'UserService'
+include 'AuthService'
+include 'AppointmentService'
+include 'BillingService'
+include 'PrescriptionService'

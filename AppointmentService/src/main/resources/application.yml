@@ -1,0 +1,77 @@
+server:
+  port: ${SERVER_PORT:8083}
+
+spring:
+  application:
+    name: appointmentservice
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/appointmentservice}
+    username: ${DATABASE_USERNAME:postgres}
+    password: ${DATABASE_PASSWORD:postgres}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/realms/chikitsaspace}
+          jwk-set-uri: ${KEYCLOAK_JWKS_URI:http://localhost:8080/realms/chikitsaspace/protocol/openid-connect/certs}
+
+services:
+  user-url: ${USER_SERVICE_URL:http://localhost:8082}
+
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  kafka:
+    appointment-topic: ${APPOINTMENT_TOPIC:appointment.events}
+    outbox-poll-ms: ${OUTBOX_POLL_MS:1500}
+  authorization:
+    roles:
+      ADMIN:
+        APPOINTMENT_VIEW: ALL
+        APPOINTMENT_CREATE: ALL
+        APPOINTMENT_EDIT: ALL
+        APPOINTMENT_CANCEL: ALL
+        AVAILABILITY_MANAGE: ALL
+        AVAILABILITY_VIEW: ALL
+      SUPER_ADMIN:
+        APPOINTMENT_VIEW: ALL
+        APPOINTMENT_CREATE: ALL
+        APPOINTMENT_EDIT: ALL
+        APPOINTMENT_CANCEL: ALL
+        AVAILABILITY_MANAGE: ALL
+        AVAILABILITY_VIEW: ALL
+      DOCTOR:
+        APPOINTMENT_VIEW: SELF
+        APPOINTMENT_EDIT: SELF
+        APPOINTMENT_CANCEL: SELF
+        AVAILABILITY_MANAGE: SELF
+        AVAILABILITY_VIEW: ALL
+      PATIENT:
+        APPOINTMENT_VIEW: SELF
+        APPOINTMENT_CREATE: SELF
+        APPOINTMENT_CANCEL: SELF
+        AVAILABILITY_VIEW: ALL
+      RECEPTIONIST:
+        APPOINTMENT_VIEW: ALL
+        APPOINTMENT_CREATE: ALL
+        APPOINTMENT_EDIT: ALL
+        APPOINTMENT_CANCEL: ALL
+        AVAILABILITY_VIEW: ALL
+
+springdoc:
+  swagger-ui:
+    url: /api-specs/appointmentservice.yaml
+    disable-swagger-default-url: true
+  api-docs:
+    path: /v3/api-docs

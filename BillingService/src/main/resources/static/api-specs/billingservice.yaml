@@ -1,0 +1,328 @@
+openapi: 3.1.0
+info:
+  title: ChikitsaSpace Billing Service API
+  description: Invoice and payment operations. A configured PaymentGateway adapter must initiate provider payments and refunds. Provider callbacks are verified using the configured webhook signature secret. Appointment confirmation events can trigger optional invoice creation.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8084
+    description: Local development
+tags:
+  - name: Invoices
+  - name: Payments
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/invoices:
+    post:
+      tags: [Invoices]
+      summary: Create an invoice for a confirmed appointment
+      operationId: createInvoice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/InvoiceRequest'}
+      responses:
+        '201':
+          description: Invoice created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Invoice'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    get:
+      tags: [Invoices]
+      summary: List invoices, optionally filtered by patient
+      operationId: listInvoices
+      parameters:
+        - {name: patientId, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Invoice list
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Invoice'}}
+  /api/v1/invoices/{id}:
+    get:
+      tags: [Invoices]
+      summary: Get an invoice
+      operationId: getInvoice
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Invoice details
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Invoice'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/invoices/patient/{patientId}:
+    get:
+      tags: [Invoices]
+      summary: List invoices for a patient
+      operationId: listPatientInvoices
+      parameters: [{$ref: '#/components/parameters/PatientId'}]
+      responses:
+        '200':
+          description: Patient invoice list
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Invoice'}}
+  /api/v1/invoices/appointment/{appointmentId}:
+    get:
+      tags: [Invoices]
+      summary: Get an invoice by appointment
+      operationId: getInvoiceByAppointment
+      parameters:
+        - {name: appointmentId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Invoice details
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Invoice'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/invoices/{id}/status:
+    patch:
+      tags: [Invoices]
+      summary: Change a non-payment invoice status
+      operationId: updateInvoiceStatus
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties: {status: {$ref: '#/components/schemas/InvoiceStatus'}}
+      responses:
+        '200':
+          description: Updated invoice
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Invoice'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/invoices/{id}/download:
+    get:
+      tags: [Invoices]
+      summary: Download an invoice PDF
+      operationId: downloadInvoice
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: PDF invoice
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/payments:
+    post:
+      tags: [Payments]
+      summary: Initiate payment for an invoice
+      operationId: initiatePayment
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, maxLength: 120}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PaymentRequest'}
+      responses:
+        '201':
+          description: Payment initiated
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Payment'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {description: No adapter is configured for the requested payment provider}
+  /api/v1/payments/{id}:
+    get:
+      tags: [Payments]
+      summary: Get payment details
+      operationId: getPayment
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Payment details
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Payment'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/payments/patient/{patientId}:
+    get:
+      tags: [Payments]
+      summary: List payments for a patient
+      operationId: listPatientPayments
+      parameters: [{$ref: '#/components/parameters/PatientId'}]
+      responses:
+        '200':
+          description: Payment list
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Payment'}}
+  /api/v1/payments/invoice/{invoiceId}:
+    get:
+      tags: [Payments]
+      summary: List payments for an invoice
+      operationId: listInvoicePayments
+      parameters:
+        - {name: invoiceId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Payment list
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Payment'}}
+  /api/v1/payments/{id}/verify:
+    post:
+      tags: [Payments]
+      summary: Read the current payment status
+      operationId: verifyPayment
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Current payment record
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Payment'}
+  /api/v1/payments/{id}/refund:
+    post:
+      tags: [Payments]
+      summary: Request a refund for a successful payment
+      operationId: refundPayment
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Payment refund processing status
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Payment'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {description: No adapter is configured for the payment provider}
+  /api/v1/payments/webhook/{provider}:
+    post:
+      tags: [Payments]
+      summary: Receive a signed payment-provider webhook
+      operationId: receivePaymentWebhook
+      security: []
+      parameters:
+        - {name: provider, in: path, required: true, schema: {type: string}}
+        - {name: X-Webhook-Signature, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PaymentWebhook'}
+      responses:
+        '204': {description: Webhook accepted}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {description: Webhook verification is not configured}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    PatientId:
+      name: patientId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+  schemas:
+    InvoiceStatus:
+      type: string
+      enum: [DRAFT, PENDING, PAID, PARTIALLY_PAID, OVERDUE, CANCELLED]
+    PaymentStatus:
+      type: string
+      enum: [INITIATED, PROCESSING, SUCCESS, FAILED, REFUNDED]
+    PaymentMethod:
+      type: string
+      enum: [CASH, CARD, UPI, BANK_TRANSFER, INSURANCE]
+    InvoiceRequest:
+      type: object
+      required: [patientId, appointmentId, totalAmount]
+      properties:
+        patientId: {type: string, format: uuid}
+        appointmentId: {type: string, format: uuid}
+        totalAmount: {type: number, format: decimal, exclusiveMinimum: 0}
+        currency: {type: [string, 'null'], minLength: 3, maxLength: 3, default: INR}
+        description: {type: [string, 'null'], maxLength: 1000}
+        dueDate: {type: [string, 'null'], format: date}
+    Invoice:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        invoiceNumber: {type: string}
+        patientId: {type: string, format: uuid}
+        appointmentId: {type: string, format: uuid}
+        totalAmount: {type: number}
+        paidAmount: {type: number}
+        currency: {type: string}
+        status: {$ref: '#/components/schemas/InvoiceStatus'}
+        description: {type: [string, 'null']}
+        dueDate: {type: [string, 'null'], format: date}
+        createdAt: {type: string, format: date-time}
+    PaymentRequest:
+      type: object
+      required: [invoiceId, method, provider]
+      properties:
+        invoiceId: {type: string, format: uuid}
+        method: {$ref: '#/components/schemas/PaymentMethod'}
+        provider: {type: string, minLength: 1}
+    Payment:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        invoiceId: {type: string, format: uuid}
+        patientId: {type: string, format: uuid}
+        amount: {type: number}
+        currency: {type: string}
+        provider: {type: string}
+        method: {$ref: '#/components/schemas/PaymentMethod'}
+        status: {$ref: '#/components/schemas/PaymentStatus'}
+        gatewayReference: {type: [string, 'null']}
+        checkoutUrl: {type: [string, 'null'], format: uri}
+        createdAt: {type: string, format: date-time}
+    PaymentWebhook:
+      type: object
+      required: [paymentId, status, amount, currency]
+      properties:
+        eventId: {type: [string, 'null']}
+        paymentId: {type: string, format: uuid}
+        status: {type: string}
+        amount: {type: number}
+        currency: {type: string, minLength: 3, maxLength: 3}
+        gatewayReference: {type: [string, 'null']}
+    ErrorResponse:
+      type: object
+      properties:
+        timestamp: {type: string, format: date-time}
+        status: {type: integer}
+        error: {type: string}
+        message: {type: string}
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    Unauthorized:
+      description: Invalid webhook signature
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    Conflict:
+      description: Resource state conflict
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ErrorResponse'}
