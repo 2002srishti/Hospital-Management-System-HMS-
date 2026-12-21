@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface PrescriptionRepository extends JpaRepository<Prescription, UUID> {
+    boolean existsByPatientIdAndDoctorId(UUID patientId, UUID doctorId);
     List<Prescription> findByPatientIdOrderByCreatedAtDesc(UUID patientId);
     List<Prescription> findByDoctorIdOrderByCreatedAtDesc(UUID doctorId);
     java.util.Optional<Prescription> findByAppointmentId(UUID appointmentId);

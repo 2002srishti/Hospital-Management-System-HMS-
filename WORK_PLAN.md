@@ -10,8 +10,8 @@ This file tracks the requested integration checklist between sessions.
 
 ## 2. Service infrastructure — files prepared, runtime verification pending
 
-- Root `docker-compose.yml` starts PostgreSQL with a database per service, Kafka, Keycloak and all five services.
-- PostgreSQL init SQL creates `userservice`, `authservice`, `appointmentservice`, `billingservice`, and `prescriptionservice`.
+- Root `docker-compose.yml` starts PostgreSQL with a database per service, Kafka, Keycloak and all six services.
+- PostgreSQL init SQL creates `userservice`, `authservice`, `appointmentservice`, `billingservice`, `prescriptionservice`, and `aiservice`.
 - Kafka init creates `appointment.events` and `prescription.events`.
 - `docker compose config --quiet` passed.
 - Docker Engine was unavailable, so the containers and Flyway migrations have not been started or verified.
@@ -25,7 +25,7 @@ This file tracks the requested integration checklist between sessions.
 
 ## 4. Container wiring and health checks — prepared, runtime verification pending
 
-- Dockerfiles exist for all five services, and Compose uses internal service DNS names.
+- Dockerfiles exist for all six services, and Compose uses internal service DNS names.
 - Actuator dependencies and Compose health checks are configured.
 - Build and health checks have not run because JDK 21 and Docker Engine are unavailable.
 

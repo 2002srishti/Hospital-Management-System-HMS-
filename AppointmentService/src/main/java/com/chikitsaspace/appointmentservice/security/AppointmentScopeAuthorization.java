@@ -35,12 +35,18 @@ public class AppointmentScopeAuthorization {
         if (scope == AuthorizationScope.ALL) return true;
         if (scope != AuthorizationScope.SELF) return false;
         UUID self = selfId();
-        return (patientId != null && patientId.equals(self) && (doctorId == null || doctorId.equals(self)))
-                || (doctorId != null && doctorId.equals(self) && patientId == null);
+        if (patientId == null) return doctorId != null && doctorId.equals(self);
+        if (patientId.equals(self)) return doctorId == null || doctorId.equals(self);
+        return doctorId != null && doctorId.equals(self)
+                && appointments.existsByPatientIdAndDoctorId(patientId, self);
     }
 
     public boolean canAccessPatient(Authentication auth, String permission, UUID patientId) {
-        return canCreate(auth, permission, patientId);
+        AuthorizationScope scope = scope(auth, permission);
+        if (scope == AuthorizationScope.ALL) return true;
+        if (scope != AuthorizationScope.SELF) return false;
+        UUID self = selfId();
+        return self.equals(patientId) || appointments.existsByPatientIdAndDoctorId(patientId, self);
     }
 
     public boolean canAccessDoctor(Authentication auth, String permission, UUID doctorId) {

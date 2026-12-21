@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface AppointmentRepository extends JpaRepository<Appointment, UUID> {
+    boolean existsByPatientIdAndDoctorId(UUID patientId, UUID doctorId);
     boolean existsByDoctorIdAndAppointmentDateAndStatusNotAndStartTimeLessThanAndEndTimeGreaterThan(
             UUID doctorId, LocalDate date, AppointmentStatus ignoredStatus, LocalTime requestedEnd, LocalTime requestedStart);
     @Query("select case when count(a) > 0 then true else false end from Appointment a " +

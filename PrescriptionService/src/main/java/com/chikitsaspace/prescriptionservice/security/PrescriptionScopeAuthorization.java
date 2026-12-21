@@ -26,7 +26,10 @@ public class PrescriptionScopeAuthorization {
         if (scope == AuthorizationScope.ALL) return true;
         if (scope != AuthorizationScope.SELF) return false;
         UUID self = selfId();
-        return (patientId != null && patientId.equals(self)) || (doctorId != null && doctorId.equals(self));
+        if (patientId == null) return doctorId != null && doctorId.equals(self);
+        if (patientId.equals(self)) return true;
+        return doctorId != null && doctorId.equals(self)
+                && prescriptions.existsByPatientIdAndDoctorId(patientId, self);
     }
 
     public boolean canRead(Authentication auth, String permission, UUID id) {

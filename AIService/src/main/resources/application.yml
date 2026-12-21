@@ -1,0 +1,94 @@
+server:
+  port: ${SERVER_PORT:8086}
+
+spring:
+  application:
+    name: aiservice
+  servlet:
+    multipart:
+      max-file-size: ${AI_MAX_UPLOAD_SIZE:10MB}
+      max-request-size: ${AI_MAX_UPLOAD_SIZE:10MB}
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/aiservice}
+    username: ${DATABASE_USERNAME:postgres}
+    password: ${DATABASE_PASSWORD:postgres}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: aiservice
+      auto-offset-reset: latest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/realms/chikitsaspace}
+          jwk-set-uri: ${KEYCLOAK_JWKS_URI:http://localhost:8080/realms/chikitsaspace/protocol/openid-connect/certs}
+  ai:
+    model:
+      chat: ${AI_CHAT_PROVIDER:none}
+      embedding: ${AI_EMBEDDING_PROVIDER:none}
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+      chat:
+        options:
+          model: ${OPENAI_CHAT_MODEL:gpt-4o-mini}
+          temperature: 0.2
+      embedding:
+        options:
+          model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+    vectorstore:
+      pgvector:
+        initialize-schema: true
+        dimensions: ${AI_EMBEDDING_DIMENSIONS:1536}
+
+app:
+  ai:
+    external-processing-enabled: ${AI_EXTERNAL_PROCESSING_ENABLED:false}
+  kafka:
+    appointment-topic: ${APPOINTMENT_TOPIC:appointment.events}
+    prescription-topic: ${PRESCRIPTION_TOPIC:prescription.events}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  services:
+    user-url: ${USER_SERVICE_URL:http://localhost:8082}
+    appointment-url: ${APPOINTMENT_SERVICE_URL:http://localhost:8083}
+    prescription-url: ${PRESCRIPTION_SERVICE_URL:http://localhost:8085}
+  uploads:
+    max-file-size-bytes: ${AI_MAX_UPLOAD_BYTES:10485760}
+  analytics:
+    appointment-lookback-days: ${AI_ANALYTICS_LOOKBACK_DAYS:90}
+  rag:
+    chunk-size: ${AI_RAG_CHUNK_SIZE:1200}
+    chunk-overlap: ${AI_RAG_CHUNK_OVERLAP:200}
+    top-k: ${AI_RAG_TOP_K:5}
+  rate-limit:
+    requests-per-minute: ${AI_REQUESTS_PER_MINUTE:30}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
+  metrics:
+    tags:
+      application: aiservice
