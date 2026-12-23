@@ -35,6 +35,11 @@ spring:
     model:
       chat: ${AI_CHAT_PROVIDER:none}
       embedding: ${AI_EMBEDDING_PROVIDER:none}
+      image: none
+      moderation: none
+      audio:
+        speech: none
+        transcription: none
     openai:
       api-key: ${OPENAI_API_KEY:}
       base-url: ${OPENAI_BASE_URL:https://api.openai.com}
@@ -46,6 +51,7 @@ spring:
         options:
           model: ${OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
     vectorstore:
+      type: ${AI_VECTOR_STORE_PROVIDER:none}
       pgvector:
         initialize-schema: true
         dimensions: ${AI_EMBEDDING_DIMENSIONS:1536}

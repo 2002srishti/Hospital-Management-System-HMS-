@@ -48,6 +48,7 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    systemProperty 'user.timezone', 'UTC'
 }
 
 tasks.withType(JavaCompile).configureEach {

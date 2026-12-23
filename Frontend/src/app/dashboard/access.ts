@@ -17,8 +17,8 @@ export async function authorizeDashboard(role: string) {
 export const permittedSections:Record<string,string[]>={
  PATIENT:['appointments','care-team','prescriptions','billing','health-records','settings','profile'],
  DOCTOR:['appointments','patients','prescriptions','availability','settings','profile'],
- ADMIN:['users','appointments','departments','billing','reports','settings','profile'],
- SUPER_ADMIN:['users','appointments','departments','billing','reports','settings','profile'],
+ ADMIN:['users','doctors','appointments','departments','billing','reports','settings','profile'],
+ SUPER_ADMIN:['users','doctors','appointments','departments','billing','reports','settings','profile'],
  RECEPTIONIST:['appointments','patients','doctors','billing','settings','profile'],
  PHARMACIST:['prescriptions','patients','settings','profile'],
  LAB_TECHNICIAN:['lab-queue','patients','settings','profile']
