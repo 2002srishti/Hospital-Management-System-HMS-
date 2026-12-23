@@ -22,6 +22,8 @@ services:
       # Server-side calls from the container to services published by the root Compose stack.
       KEYCLOAK_INTERNAL_URL: ${KEYCLOAK_INTERNAL_URL:-http://host.docker.internal:8080}
       AUTH_API_URL: ${DOCKER_AUTH_API_URL:-http://host.docker.internal:8081}
+      USER_SERVICE_URL: ${DOCKER_USER_SERVICE_URL:-http://host.docker.internal:8082}
+      APPOINTMENT_SERVICE_URL: ${DOCKER_APPOINTMENT_SERVICE_URL:-http://host.docker.internal:8083}
       KEYCLOAK_GOOGLE_IDP_ALIAS: ${KEYCLOAK_GOOGLE_IDP_ALIAS:-google}
     ports:
       - "${FRONTEND_PORT:-3000}:3000"

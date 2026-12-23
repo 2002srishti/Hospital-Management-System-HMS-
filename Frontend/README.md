@@ -26,17 +26,18 @@ Open `http://localhost:3000`. The frontend container reaches Keycloak and AuthSe
 docker compose -f Frontend/docker-compose.yml down
 ```
 
-If you copied `.env.example` to `.env.local` and changed its values, include `--env-file Frontend/.env.local` before `-f` in the Compose command so those values reach the build arguments. The image uses Next.js standalone output and runs as a non-root user. Public `NEXT_PUBLIC_*` values are supplied as Docker build arguments because Next.js embeds them in the browser bundle at build time. Use `KEYCLOAK_INTERNAL_URL` and `DOCKER_AUTH_API_URL` to change server-to-server endpoints without changing browser-facing URLs.
+If you copied `.env.example` to `.env.local` and changed its values, include `--env-file Frontend/.env.local` before `-f` in the Compose command so those values reach the build arguments and server-side API proxy. The image uses Next.js standalone output and runs as a non-root user. Public `NEXT_PUBLIC_*` values are supplied as Docker build arguments because Next.js embeds them in the browser bundle at build time. Use `KEYCLOAK_INTERNAL_URL`, `DOCKER_AUTH_API_URL`, `DOCKER_USER_SERVICE_URL`, and `DOCKER_APPOINTMENT_SERVICE_URL` to change server-to-server endpoints without changing browser-facing URLs.
 
 ## Pages
 
 - `/` — public introduction and sign-in entry
 - `/login` — redirects to Keycloak using authorization code flow with PKCE
 - `/dashboard/patient`, `/dashboard/doctor`, `/dashboard/admin`, `/dashboard/super-admin`, `/dashboard/receptionist`, `/dashboard/lab-technician`, `/dashboard/pharmacist` — role-specific workspace shells based on the roles in AuthService
-- `/dashboard/admin/doctors`, `/dashboard/super-admin/doctors`, `/dashboard/receptionist/doctors` — care-team directory preview with search, filters, profile details, and browser-session-only edit/status/availability actions
+- `/dashboard/admin/doctors`, `/dashboard/super-admin/doctors`, `/dashboard/receptionist/doctors` — care-team directory with live search, filters, profile management, status updates, and doctor availability
+- `/api/care-team` and `/api/care-team/[id]/availability` — authenticated same-origin proxies to UserService and AppointmentService
 - `/api/auth/login`, `/api/auth/callback`, `/api/auth/logout` — server-side OIDC redirect, code exchange, and sign-out routes
 
-Dashboard cards, appointment rows, and the care-team directory currently use illustrative sample content. The care-team profile, status, and schedule controls save preview changes in the current browser session only; they do not call backend write endpoints. On sign-in, identities without an application role are registered as patients through AuthService; this requires a verified email, first and last name, and running AuthService/UserService. AuthService assigns the `PATIENT` realm role and provisions the patient profile before the frontend refreshes its token. Other application roles are preserved. The API base URLs are documented in `.env.example`; data fetching and mutation wiring should be added through the service and feature boundaries already present in `src/services` and `src/components/features`. BillingService returns 503 for payment initiation until a payment gateway adapter is configured.
+Dashboard cards and appointment rows use illustrative sample content. The care-team directory reads live UserService profiles and departments; create, edit, activate/deactivate, and doctor-availability actions call UserService and AppointmentService through authenticated same-origin API routes. Creating a staff profile does not create its Keycloak login account, and deactivating its profile does not disable a linked Keycloak login; account credentials and status remain managed separately by AuthService. On sign-in, identities without an application role are registered as patients through AuthService; this requires a verified email, first and last name, and running AuthService/UserService. AuthService assigns the `PATIENT` realm role and provisions the patient profile before the frontend refreshes its token. Other application roles are preserved. The API base URLs are documented in `.env.example`. BillingService returns 503 for payment initiation until a payment gateway adapter is configured.
 
 ## Structure
 

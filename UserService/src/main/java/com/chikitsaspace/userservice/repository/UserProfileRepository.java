@@ -4,6 +4,7 @@ import com.chikitsaspace.userservice.entity.UserProfile;
 import com.chikitsaspace.userservice.enums.UserType;
 import java.util.UUID;
 import java.util.List;
+import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -30,5 +31,19 @@ public interface UserProfileRepository extends JpaRepository<UserProfile, UUID> 
             "or lower(u.email) like lower(concat('%', :query, '%')))")
     Page<UserProfile> search(@Param("type") UserType type,
             @Param("departmentId") UUID departmentId,
+            @Param("query") String query, Pageable pageable);
+
+    @Query("select u from UserProfile u where u.userType in :types " +
+            "and (:staffType is null or u.userType = :staffType) " +
+            "and (:active is null or u.active = :active) " +
+            "and (:departmentId is null or u.department.id = :departmentId) " +
+            "and (:specialization is null or lower(coalesce(u.specialization, '')) " +
+            "like lower(concat('%', :specialization, '%'))) " +
+            "and (:query is null or lower(concat(u.firstName, ' ', u.lastName)) " +
+            "like lower(concat('%', :query, '%')) or lower(u.email) like lower(concat('%', :query, '%')) " +
+            "or lower(coalesce(u.specialization, '')) like lower(concat('%', :query, '%')))")
+    Page<UserProfile> searchCareTeam(@Param("types") Set<UserType> types,
+            @Param("staffType") UserType staffType, @Param("active") Boolean active,
+            @Param("departmentId") UUID departmentId, @Param("specialization") String specialization,
             @Param("query") String query, Pageable pageable);
 }

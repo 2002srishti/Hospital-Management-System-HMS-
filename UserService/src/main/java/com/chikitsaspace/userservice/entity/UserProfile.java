@@ -10,6 +10,7 @@ import jakarta.persistence.Embedded;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import java.math.BigDecimal;
 
 @Entity
 @Table(name = "user_profiles")
@@ -29,6 +30,12 @@ public class UserProfile extends BaseEntity {
     private UserType userType;
     @Column(nullable = false)
     private boolean active = true;
+    @Column(length = 120)
+    private String specialization;
+    @Column(name = "experience_years", nullable = false)
+    private int experienceYears;
+    @Column(name = "consultation_fee", nullable = false, precision = 10, scale = 2)
+    private BigDecimal consultationFee = BigDecimal.ZERO;
     @Embedded
     private Address address;
     @ManyToOne(fetch = FetchType.LAZY)
@@ -49,6 +56,12 @@ public class UserProfile extends BaseEntity {
     public void setUserType(UserType userType) { this.userType = userType; }
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
+    public String getSpecialization() { return specialization; }
+    public void setSpecialization(String specialization) { this.specialization = specialization; }
+    public int getExperienceYears() { return experienceYears; }
+    public void setExperienceYears(int experienceYears) { this.experienceYears = experienceYears; }
+    public BigDecimal getConsultationFee() { return consultationFee; }
+    public void setConsultationFee(BigDecimal consultationFee) { this.consultationFee = consultationFee; }
     public Address getAddress() { return address; }
     public void setAddress(Address address) { this.address = address; }
     public Department getDepartment() { return department; }

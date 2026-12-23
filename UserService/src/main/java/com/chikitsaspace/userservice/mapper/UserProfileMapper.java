@@ -17,6 +17,8 @@ public class UserProfileMapper {
         profile.setEmail(request.email().trim().toLowerCase());
         profile.setPhone(request.phone());
         profile.setUserType(request.userType());
+        profile.setExperienceYears(0);
+        profile.setConsultationFee(java.math.BigDecimal.ZERO);
         profile.setDepartment(department);
         if (request.addressLine1() != null || request.city() != null) {
             Address address = new Address();
@@ -36,6 +38,7 @@ public class UserProfileMapper {
         return new UserProfileResponse(profile.getId(), profile.getFirstName(), profile.getLastName(),
                 profile.getEmail(), profile.getPhone(), profile.getUserType(), profile.isActive(),
                 department == null ? null : department.getId(),
-                department == null ? null : department.getName(), profile.getCreatedAt(), profile.getUpdatedAt());
+                department == null ? null : department.getName(), profile.getSpecialization(),
+                profile.getExperienceYears(), profile.getConsultationFee(), profile.getCreatedAt(), profile.getUpdatedAt());
     }
 }

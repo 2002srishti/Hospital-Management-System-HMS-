@@ -4,6 +4,7 @@ public enum UserType {
     SUPER_ADMIN,
     ADMIN,
     DOCTOR,
+    NURSE,
     PATIENT,
     RECEPTIONIST,
     LAB_TECHNICIAN,

@@ -10,6 +10,7 @@ tags:
   - name: User profiles
   - name: Departments
   - name: Directory
+  - name: Care team
   - name: Internal provisioning
 security:
   - bearerAuth: []
@@ -298,6 +299,100 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ProfilePage'}
+  /api/v1/care-team:
+    get:
+      tags: [Care team]
+      summary: Search care-team profiles, including inactive members
+      operationId: searchCareTeam
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 255}}
+        - {name: departmentId, in: query, schema: {type: string, format: uuid}}
+        - {name: specialization, in: query, schema: {type: string, maxLength: 120}}
+        - {name: staffType, in: query, schema: {$ref: '#/components/schemas/CareTeamStaffType'}}
+        - {name: active, in: query, schema: {type: boolean}}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Size'}
+      responses:
+        '200':
+          description: Matching care-team profiles
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfilePage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [Care team]
+      summary: Create a care-team profile
+      operationId: createCareTeamMember
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CareTeamMemberRequest'}
+      responses:
+        '201':
+          description: Created care-team profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/care-team/{id}:
+    get:
+      tags: [Care team]
+      summary: Get a care-team profile
+      operationId: getCareTeamMember
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Care-team profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    put:
+      tags: [Care team]
+      summary: Update care-team profile details
+      operationId: updateCareTeamMember
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CareTeamMemberUpdateRequest'}
+      responses:
+        '200':
+          description: Updated care-team profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/care-team/{id}/status:
+    patch:
+      tags: [Care team]
+      summary: Activate or deactivate a care-team profile
+      operationId: setCareTeamMemberStatus
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [active]
+              properties: {active: {type: boolean}}
+      responses:
+        '200':
+          description: Updated care-team profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
   /api/v1/doctors/{id}:
     get:
       tags: [Directory]
@@ -409,7 +504,34 @@ components:
   schemas:
     UserType:
       type: string
-      enum: [SUPER_ADMIN, ADMIN, DOCTOR, PATIENT, RECEPTIONIST, LAB_TECHNICIAN, PHARMACIST]
+      enum: [SUPER_ADMIN, ADMIN, DOCTOR, NURSE, PATIENT, RECEPTIONIST, LAB_TECHNICIAN, PHARMACIST]
+    CareTeamStaffType:
+      type: string
+      enum: [DOCTOR, NURSE, LAB_TECHNICIAN, PHARMACIST]
+    CareTeamMemberRequest:
+      type: object
+      required: [firstName, lastName, email, userType, departmentId, experienceYears, consultationFee]
+      properties:
+        firstName: {type: string, minLength: 1, maxLength: 80}
+        lastName: {type: string, minLength: 1, maxLength: 80}
+        email: {type: string, format: email, maxLength: 254}
+        phone: {type: [string, 'null'], maxLength: 32}
+        userType: {$ref: '#/components/schemas/CareTeamStaffType'}
+        departmentId: {type: string, format: uuid}
+        specialization: {type: [string, 'null'], maxLength: 120}
+        experienceYears: {type: integer, minimum: 0}
+        consultationFee: {type: number, minimum: 0, multipleOf: 0.01}
+    CareTeamMemberUpdateRequest:
+      type: object
+      required: [firstName, lastName, departmentId, experienceYears, consultationFee]
+      properties:
+        firstName: {type: string, minLength: 1, maxLength: 80}
+        lastName: {type: string, minLength: 1, maxLength: 80}
+        phone: {type: [string, 'null'], maxLength: 32}
+        departmentId: {type: string, format: uuid}
+        specialization: {type: [string, 'null'], maxLength: 120}
+        experienceYears: {type: integer, minimum: 0}
+        consultationFee: {type: number, minimum: 0, multipleOf: 0.01}
     UserProfileRequest:
       type: object
       required: [firstName, lastName, email, userType]
@@ -464,6 +586,9 @@ components:
         active: {type: boolean}
         departmentId: {type: [string, 'null'], format: uuid}
         departmentName: {type: [string, 'null']}
+        specialization: {type: [string, 'null']}
+        experienceYears: {type: integer}
+        consultationFee: {type: number, minimum: 0}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
     UserEligibility:

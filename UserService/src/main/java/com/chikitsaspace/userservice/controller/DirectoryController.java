@@ -1,14 +1,20 @@
 package com.chikitsaspace.userservice.controller;
 
 import com.chikitsaspace.userservice.client.AppointmentServiceClient;
+import com.chikitsaspace.userservice.dto.request.CareTeamMemberRequest;
+import com.chikitsaspace.userservice.dto.request.CareTeamMemberStatusRequest;
+import com.chikitsaspace.userservice.dto.request.CareTeamMemberUpdateRequest;
 import com.chikitsaspace.userservice.dto.response.UserProfileResponse;
 import com.chikitsaspace.userservice.enums.UserType;
 import com.chikitsaspace.userservice.service.UserProfileService;
 import java.util.UUID;
+import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,6 +28,47 @@ public class DirectoryController {
     public DirectoryController(UserProfileService profiles, AppointmentServiceClient appointments) {
         this.profiles = profiles;
         this.appointments = appointments;
+    }
+
+    @GetMapping("/care-team")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAuthority('CARE_TEAM_VIEW')")
+    public Page<UserProfileResponse> careTeam(@RequestParam(required = false) String q,
+            @RequestParam(required = false) UUID departmentId,
+            @RequestParam(required = false) String specialization,
+            @RequestParam(required = false) UserType staffType,
+            @RequestParam(required = false) Boolean active,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return profiles.searchCareTeam(staffType, active, departmentId, specialization, q,
+                PageRequest.of(page, Math.min(size, 100)));
+    }
+
+    @PostMapping("/care-team")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAuthority('CARE_TEAM_MANAGE')")
+    public org.springframework.http.ResponseEntity<UserProfileResponse> createCareTeamMember(
+            @Valid @org.springframework.web.bind.annotation.RequestBody CareTeamMemberRequest request) {
+        return org.springframework.http.ResponseEntity.status(org.springframework.http.HttpStatus.CREATED)
+                .body(profiles.createCareTeamMember(request));
+    }
+
+    @GetMapping("/care-team/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAuthority('CARE_TEAM_VIEW')")
+    public UserProfileResponse careTeamMember(@PathVariable UUID id) {
+        return profiles.getCareTeamMember(id);
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping("/care-team/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAuthority('CARE_TEAM_MANAGE')")
+    public UserProfileResponse updateCareTeamMember(@PathVariable UUID id,
+            @Valid @org.springframework.web.bind.annotation.RequestBody CareTeamMemberUpdateRequest request) {
+        return profiles.updateCareTeamMember(id, request);
+    }
+
+    @PatchMapping("/care-team/{id}/status")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAuthority('CARE_TEAM_MANAGE')")
+    public UserProfileResponse careTeamMemberStatus(@PathVariable UUID id,
+            @Valid @org.springframework.web.bind.annotation.RequestBody CareTeamMemberStatusRequest request) {
+        return profiles.setCareTeamMemberStatus(id, request.active());
     }
 
     @GetMapping("/doctors")

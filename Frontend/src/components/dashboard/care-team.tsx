@@ -1,230 +1,342 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, CalendarClock, Check, Clock3, Mail, Phone, Plus, Search, ShieldCheck, UserRound, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarClock, Check, Clock3, Mail, Phone, Plus, Search, ShieldCheck, Trash2, UserRound, X } from 'lucide-react';
 
-type StaffType = 'Doctor' | 'Nurse' | 'Pharmacist' | 'Technician';
-type DayAvailability = { day: string; start: string; end: string; available: boolean };
+type StaffType = 'DOCTOR' | 'NURSE' | 'PHARMACIST' | 'LAB_TECHNICIAN';
+type Department = { id: string; name: string; active: boolean };
 type CareMember = {
   id: string;
-  name: string;
+  firstName: string;
+  lastName: string;
   email: string;
-  phone: string;
-  staffType: StaffType;
-  department: string;
-  specialty: string;
-  experience: number;
-  fee: number;
+  phone: string | null;
+  userType: StaffType;
   active: boolean;
+  departmentId: string | null;
+  departmentName: string | null;
+  specialization: string | null;
+  experienceYears: number;
+  consultationFee: number;
   createdAt: string;
-  availability: DayAvailability[];
+  updatedAt: string;
 };
-type Filters = { query: string; department: string; specialty: string; staffType: string };
+type CareTeamPage = { content: CareMember[]; totalElements: number; totalPages: number; number: number };
+type Availability = {
+  id: string;
+  doctorId: string;
+  dayOfWeek: string;
+  startTime: string;
+  endTime: string;
+  slotDurationMinutes: number;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  active: boolean;
+};
+type AvailabilityDraft = Availability & { removed: boolean; isNew?: boolean };
+type Filters = { query: string; departmentId: string; specialization: string; staffType: string; active: string };
 type Editor = 'add' | 'edit' | 'availability' | null;
 type MemberDraft = {
-  name: string;
+  firstName: string;
+  lastName: string;
   email: string;
   phone: string;
-  staffType: StaffType;
-  department: string;
-  specialty: string;
-  experience: string;
-  fee: string;
+  userType: StaffType;
+  departmentId: string;
+  specialization: string;
+  experienceYears: string;
+  consultationFee: string;
 };
 
-const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const storageKey = 'hms-care-team-preview-v1';
-const defaultAvailability = (): DayAvailability[] => days.map((day, index) => ({
-  day,
-  start: '09:00',
-  end: '17:00',
-  available: index < 5,
-}));
-const sampleMembers: CareMember[] = [
-  {
-    id: 'DR-301',
-    name: 'Dr. Ananya Shah',
-    email: 'ananya.shah@chikitsaspace.health',
-    phone: '+91 98765 43210',
-    staffType: 'Doctor',
-    department: 'Cardiology',
-    specialty: 'Cardiology',
-    experience: 12,
-    fee: 850,
-    active: true,
-    createdAt: '2024-02-14',
-    availability: defaultAvailability(),
-  },
-  {
-    id: 'DR-302',
-    name: 'Dr. Omar Khan',
-    email: 'omar.khan@chikitsaspace.health',
-    phone: '+91 98765 12345',
-    staffType: 'Doctor',
-    department: 'Neurology',
-    specialty: 'Neurology',
-    experience: 9,
-    fee: 750,
-    active: true,
-    createdAt: '2023-08-03',
-    availability: defaultAvailability().map((slot, index) => ({ ...slot, available: index === 1 || index === 3 || index === 4 })),
-  },
-  {
-    id: 'DR-303',
-    name: 'Dr. Priya Nair',
-    email: 'priya.nair@chikitsaspace.health',
-    phone: '+91 98765 67890',
-    staffType: 'Doctor',
-    department: 'Family medicine',
-    specialty: 'Primary care',
-    experience: 7,
-    fee: 600,
-    active: true,
-    createdAt: '2025-01-19',
-    availability: defaultAvailability(),
-  },
-  {
-    id: 'ST-204',
-    name: 'Riley Chen',
-    email: 'riley.chen@chikitsaspace.health',
-    phone: '+91 98765 24680',
-    staffType: 'Pharmacist',
-    department: 'Pharmacy',
-    specialty: 'Clinical pharmacy',
-    experience: 5,
-    fee: 0,
-    active: false,
-    createdAt: '2024-11-06',
-    availability: defaultAvailability().map((slot, index) => ({ ...slot, available: index < 5 })),
-  },
+const staffTypes: { value: StaffType; label: string }[] = [
+  { value: 'DOCTOR', label: 'Doctor' },
+  { value: 'NURSE', label: 'Nurse' },
+  { value: 'PHARMACIST', label: 'Pharmacist' },
+  { value: 'LAB_TECHNICIAN', label: 'Lab technician' },
 ];
-
+const weekDays = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
+const emptyFilters: Filters = { query: '', departmentId: '', specialization: '', staffType: '', active: '' };
 const emptyDraft = (): MemberDraft => ({
-  name: '',
+  firstName: '',
+  lastName: '',
   email: '',
   phone: '',
-  staffType: 'Doctor',
-  department: '',
-  specialty: '',
-  experience: '0',
-  fee: '0',
+  userType: 'DOCTOR',
+  departmentId: '',
+  specialization: '',
+  experienceYears: '0',
+  consultationFee: '0',
 });
+
+async function requestJson<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    cache: 'no-store',
+    headers: { 'content-type': 'application/json', ...init.headers },
+  });
+  const text = await response.text();
+  if (!response.ok) {
+    let message = text || `Request failed (${response.status}).`;
+    try {
+      const body: unknown = JSON.parse(text);
+      if (typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string') {
+        message = body.message;
+      } else if (typeof body === 'object' && body !== null && 'detail' in body && typeof body.detail === 'string') {
+        message = body.detail;
+      }
+    } catch {
+      message = text || response.statusText || `Request failed (${response.status}).`;
+    }
+    throw new Error(message);
+  }
+  if (!text) return undefined as T;
+  return JSON.parse(text) as T;
+}
+
+function buildListUrl(filters: Filters, page: number) {
+  const params = new URLSearchParams({ page: String(page), size: '50' });
+  if (filters.query.trim()) params.set('q', filters.query.trim());
+  if (filters.departmentId) params.set('departmentId', filters.departmentId);
+  if (filters.specialization.trim()) params.set('specialization', filters.specialization.trim());
+  if (filters.staffType) params.set('staffType', filters.staffType);
+  if (filters.active) params.set('active', filters.active);
+  return `/api/care-team?${params.toString()}`;
+}
+
+function formatStaffType(type: StaffType) {
+  return staffTypes.find((item) => item.value === type)?.label || type;
+}
+
+function formatDay(day: string) {
+  return day.charAt(0) + day.slice(1).toLowerCase();
+}
+
+function today() {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
 
 export default function CareTeam({ recordId, basePath, settingsPath }: { recordId?: string; basePath: string; settingsPath: string }) {
   const router = useRouter();
-  const [members, setMembers] = useState(sampleMembers);
-  const [loaded, setLoaded] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [members, setMembers] = useState<CareMember[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [totalMembers, setTotalMembers] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [page, setPage] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [departmentError, setDepartmentError] = useState('');
+  const [reloadVersion, setReloadVersion] = useState(0);
+  const [filters, setFilters] = useState<Filters>(emptyFilters);
+  const [appliedFilters, setAppliedFilters] = useState<Filters>(emptyFilters);
+  const [selectedMember, setSelectedMember] = useState<CareMember | null>(null);
+  const [availability, setAvailability] = useState<Availability[]>([]);
+  const [availabilityError, setAvailabilityError] = useState('');
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [editor, setEditor] = useState<Editor>(null);
   const [draft, setDraft] = useState<MemberDraft>(emptyDraft);
-  const [availabilityDraft, setAvailabilityDraft] = useState<DayAvailability[]>(defaultAvailability);
-  const [filters, setFilters] = useState<Filters>({ query: '', department: '', specialty: '', staffType: '' });
-  const [appliedFilters, setAppliedFilters] = useState<Filters>({ query: '', department: '', specialty: '', staffType: '' });
+  const [availabilityDraft, setAvailabilityDraft] = useState<AvailabilityDraft[]>([]);
+  const [operationError, setOperationError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    try {
-      const saved = window.sessionStorage.getItem(storageKey);
-      if (saved) {
-        const parsed: unknown = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.every(isCareMember)) setMembers(parsed);
-        else if (parsed !== null) throw new Error('Stored care-team preview has an unexpected format.');
-      }
-    } catch (error) {
-      console.error('Unable to load care-team preview data from this browser session.', error);
-      setNotice('Saved preview changes could not be loaded. The sample team is shown instead.');
-    } finally {
-      setLoaded(true);
-    }
+    let cancelled = false;
+    setLoading(true);
+    setLoadError('');
+    requestJson<CareTeamPage>(buildListUrl(appliedFilters, page))
+      .then((result) => {
+        if (cancelled) return;
+        setMembers(result.content);
+        setTotalMembers(result.totalElements);
+        setTotalPages(result.totalPages);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setLoadError(error instanceof Error ? error.message : 'Unable to load the care-team directory.');
+      })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [appliedFilters, page, reloadVersion]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setDepartmentError('');
+    requestJson<Department[]>('/api/care-team/departments')
+      .then((result) => { if (!cancelled) setDepartments(result.filter((department) => department.active)); })
+      .catch((error: unknown) => {
+        if (!cancelled) setDepartmentError(error instanceof Error ? error.message : 'Unable to load departments.');
+      });
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
-    if (!loaded) return;
-    try {
-      window.sessionStorage.setItem(storageKey, JSON.stringify(members));
-    } catch (error) {
-      console.error('Unable to save care-team preview data to this browser session.', error);
-      setNotice('Changes are visible now but could not be saved in this browser session.');
-    }
-  }, [loaded, members]);
+    let cancelled = false;
+    setSelectedMember(null);
+    setAvailability([]);
+    setAvailabilityError('');
+    if (!recordId) return () => { cancelled = true; };
+    setAvailabilityLoading(true);
+    requestJson<CareMember>(`/api/care-team/${encodeURIComponent(recordId)}`)
+      .then(async (member) => {
+        if (cancelled) return;
+        setSelectedMember(member);
+        if (member.userType === 'DOCTOR') {
+          try {
+            const result = await requestJson<Availability[]>(`/api/care-team/${encodeURIComponent(member.id)}/availability`);
+            if (!cancelled) setAvailability(result);
+          } catch (error) {
+            if (!cancelled) setAvailabilityError(error instanceof Error ? error.message : 'Unable to load the doctor schedule.');
+          }
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setAvailabilityError(error instanceof Error ? error.message : 'Unable to load this team member.');
+      })
+      .finally(() => { if (!cancelled) setAvailabilityLoading(false); });
+    return () => { cancelled = true; };
+  }, [recordId]);
 
-  const visibleMembers = useMemo(() => members.filter((member) => {
-    const text = `${member.name} ${member.email} ${member.phone} ${member.department} ${member.specialty} ${member.staffType}`.toLowerCase();
-    return (!appliedFilters.query || text.includes(appliedFilters.query.toLowerCase()))
-      && (!appliedFilters.department || member.department === appliedFilters.department)
-      && (!appliedFilters.specialty || member.specialty === appliedFilters.specialty)
-      && (!appliedFilters.staffType || member.staffType === appliedFilters.staffType);
-  }), [members, appliedFilters]);
-  const selectedMember = recordId ? members.find((member) => member.id === recordId) : undefined;
+  const specialties = useMemo(
+    () => [...new Set(members.map((member) => member.specialization).filter((value): value is string => Boolean(value)))].sort(),
+    [members],
+  );
+  const activeDepartments = departments;
   const activeCount = members.filter((member) => member.active).length;
-  const availableCount = members.filter((member) => member.active && member.availability.some((slot) => slot.available)).length;
-  const departments = [...new Set(members.map((member) => member.department).filter(Boolean))].sort();
-  const specialties = [...new Set(members.map((member) => member.specialty).filter(Boolean))].sort();
+  const closeDetails = () => router.push(basePath);
 
   function openEditor(nextEditor: Exclude<Editor, null>, member?: CareMember) {
+    setOperationError('');
     if (nextEditor === 'availability' && member) {
-      setAvailabilityDraft(member.availability.map((slot) => ({ ...slot })));
+      setAvailabilityDraft(availability.map((slot) => ({ ...slot, startTime: slot.startTime.slice(0, 5), endTime: slot.endTime.slice(0, 5), removed: false })));
     } else {
       setDraft(member ? {
-        name: member.name,
+        firstName: member.firstName,
+        lastName: member.lastName,
         email: member.email,
-        phone: member.phone,
-        staffType: member.staffType,
-        department: member.department,
-        specialty: member.specialty,
-        experience: String(member.experience),
-        fee: String(member.fee),
+        phone: member.phone || '',
+        userType: member.userType,
+        departmentId: member.departmentId || '',
+        specialization: member.specialization || '',
+        experienceYears: String(member.experienceYears),
+        consultationFee: String(member.consultationFee),
       } : emptyDraft());
     }
     setEditor(nextEditor);
   }
 
-  function saveMember(event: FormEvent<HTMLFormElement>) {
+  async function saveMember(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (editor === 'add') {
-      const newMember: CareMember = {
-        ...draft,
-        id: `ST-${Date.now()}`,
-        experience: Number(draft.experience),
-        fee: Number(draft.fee),
-        active: true,
-        createdAt: new Date().toISOString().slice(0, 10),
-        availability: defaultAvailability(),
-      };
-      setMembers((current) => [...current, newMember]);
-      setNotice('Team member added to this browser-session preview. It has not been saved to the hospital directory.');
-    } else if (selectedMember) {
-      setMembers((current) => current.map((member) => member.id === selectedMember.id
-        ? { ...member, ...draft, experience: Number(draft.experience), fee: Number(draft.fee) }
-        : member));
-      setNotice('Profile updated in this browser-session preview only.');
+    setSaving(true);
+    setOperationError('');
+    const body = editor === 'add'
+      ? {
+          ...draft,
+          phone: draft.phone || null,
+          specialization: draft.specialization || null,
+          experienceYears: Number(draft.experienceYears),
+          consultationFee: Number(draft.consultationFee),
+        }
+      : {
+          firstName: draft.firstName,
+          lastName: draft.lastName,
+          phone: draft.phone || null,
+          departmentId: draft.departmentId,
+          specialization: draft.specialization || null,
+          experienceYears: Number(draft.experienceYears),
+          consultationFee: Number(draft.consultationFee),
+        };
+    try {
+      if (editor === 'add') {
+        await requestJson<CareMember>('/api/care-team', { method: 'POST', body: JSON.stringify(body) });
+        setNotice('Team member added.');
+      } else if (editor === 'edit' && selectedMember) {
+        const updated = await requestJson<CareMember>(`/api/care-team/${encodeURIComponent(selectedMember.id)}`, {
+          method: 'PUT',
+          body: JSON.stringify(body),
+        });
+        setSelectedMember(updated);
+        setNotice('Team member details saved.');
+      }
+      setEditor(null);
+      setReloadVersion((version) => version + 1);
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : 'Unable to save this team member.');
+    } finally {
+      setSaving(false);
     }
-    setEditor(null);
   }
 
-  function saveAvailability(event: FormEvent<HTMLFormElement>) {
+  async function toggleActive(member: CareMember) {
+    setSaving(true);
+    setOperationError('');
+    try {
+      const updated = await requestJson<CareMember>(`/api/care-team/${encodeURIComponent(member.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ active: !member.active }),
+      });
+      setSelectedMember(updated);
+      setNotice(`Profile ${updated.active ? 'activated' : 'deactivated'}. Any linked sign-in account is managed separately by AuthService.`);
+      setReloadVersion((version) => version + 1);
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : 'Unable to update team-member status.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveAvailability(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedMember) return;
-    setMembers((current) => current.map((member) => member.id === selectedMember.id
-      ? { ...member, availability: availabilityDraft.map((slot) => ({ ...slot })) }
-      : member));
-    setNotice('Availability updated in this browser-session preview only.');
-    setEditor(null);
+    setSaving(true);
+    setOperationError('');
+    try {
+      for (const original of availability) {
+        const edited = availabilityDraft.find((slot) => slot.id === original.id && !slot.removed);
+        if (!edited) {
+          await requestJson<void>(`/api/care-team/${encodeURIComponent(selectedMember.id)}/availability/${encodeURIComponent(original.id)}`, { method: 'DELETE' });
+        } else {
+          await requestJson<Availability>(`/api/care-team/${encodeURIComponent(selectedMember.id)}/availability/${encodeURIComponent(original.id)}`, {
+            method: 'PUT',
+            body: JSON.stringify(availabilityPayload(edited, selectedMember.id)),
+          });
+        }
+      }
+      for (const added of availabilityDraft.filter((slot) => slot.isNew && !slot.removed)) {
+        await requestJson<Availability>(`/api/care-team/${encodeURIComponent(selectedMember.id)}/availability`, {
+          method: 'POST',
+          body: JSON.stringify(availabilityPayload(added, selectedMember.id)),
+        });
+      }
+      const updated = await requestJson<Availability[]>(`/api/care-team/${encodeURIComponent(selectedMember.id)}/availability`);
+      setAvailability(updated);
+      setEditor(null);
+      setNotice('Availability schedule saved.');
+    } catch (error) {
+      setOperationError(error instanceof Error ? error.message : 'Unable to save the complete schedule.');
+      try {
+        const current = await requestJson<Availability[]>(`/api/care-team/${encodeURIComponent(selectedMember.id)}/availability`);
+        setAvailability(current);
+      } catch (refreshError) {
+        setAvailabilityError(refreshError instanceof Error ? refreshError.message : 'Could not refresh the schedule after a partial update.');
+      }
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function toggleActive(member: CareMember) {
-    setMembers((current) => current.map((item) => item.id === member.id ? { ...item, active: !item.active } : item));
-    setNotice(`${member.name} was ${member.active ? 'deactivated' : 'activated'} in this browser-session preview only.`);
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPage(0);
+    setAppliedFilters({ ...filters });
   }
 
   function clearFilters() {
-    const empty = { query: '', department: '', specialty: '', staffType: '' };
-    setFilters(empty);
-    setAppliedFilters(empty);
+    setFilters(emptyFilters);
+    setAppliedFilters(emptyFilters);
+    setPage(0);
   }
-
-  const closeDetails = () => router.push(basePath);
 
   return (
     <div className="dash-content care-team-page">
@@ -236,71 +348,78 @@ export default function CareTeam({ recordId, basePath, settingsPath }: { recordI
         </div>
         <button className="button button-primary" onClick={() => openEditor('add')}><Plus size={16} /> Add team member</button>
       </div>
-      <div className="demo-banner">Sample directory for demonstration. Profile, status and schedule changes are kept in this browser session only; they do not update hospital records.</div>
+      <div className="demo-banner">Care-team profiles and schedules are managed through the hospital services.</div>
+      {loadError && <div className="care-api-error" role="alert">{loadError}<button onClick={() => setReloadVersion((version) => version + 1)}>Retry</button></div>}
+      {departmentError && <div className="care-api-error" role="alert">Department list: {departmentError}</div>}
 
       <section className="care-team-stats" aria-label="Care team summary">
-        <div className="care-team-stat"><span>Team members</span><b>{members.length}</b><small>Across {departments.length} departments</small></div>
-        <div className="care-team-stat"><span>Active members</span><b>{activeCount}</b><small>Available for patient care</small></div>
-        <div className="care-team-stat"><span>With availability</span><b>{availableCount}</b><small>Schedule set for this week</small></div>
+        <div className="care-team-stat"><span>Matching members</span><b>{totalMembers}</b><small>Based on the selected filters</small></div>
+        <div className="care-team-stat"><span>Members on this page</span><b>{members.length}</b><small>{loading ? 'Loading directory…' : `${activeCount} active`}</small></div>
+        <div className="care-team-stat"><span>Departments</span><b>{departments.length}</b><small>Available for assignment</small></div>
       </section>
 
       <section className="panel care-team-directory">
-        <form className="care-team-filters" onSubmit={(event) => { event.preventDefault(); setAppliedFilters(filters); }}>
-          <label className="care-filter-field"><span>Search care team</span><div><Search size={15} /><input value={filters.query} onChange={(event) => setFilters({ ...filters, query: event.target.value })} placeholder="Name, email or phone" /></div></label>
-          <label className="care-filter-field"><span>Department</span><select value={filters.department} onChange={(event) => setFilters({ ...filters, department: event.target.value })}><option value="">All departments</option>{departments.map((department) => <option key={department}>{department}</option>)}</select></label>
-          <label className="care-filter-field"><span>Specialization</span><select value={filters.specialty} onChange={(event) => setFilters({ ...filters, specialty: event.target.value })}><option value="">All specializations</option>{specialties.map((specialty) => <option key={specialty}>{specialty}</option>)}</select></label>
-          <label className="care-filter-field"><span>Staff type</span><select value={filters.staffType} onChange={(event) => setFilters({ ...filters, staffType: event.target.value })}><option value="">All staff</option>{(['Doctor', 'Nurse', 'Pharmacist', 'Technician'] as StaffType[]).map((type) => <option key={type}>{type}</option>)}</select></label>
+        <form className="care-team-filters" onSubmit={applyFilters}>
+          <label className="care-filter-field"><span>Search care team</span><div><Search size={15} /><input value={filters.query} onChange={(event) => setFilters({ ...filters, query: event.target.value })} placeholder="Name, email or specialty" /></div></label>
+          <label className="care-filter-field"><span>Department</span><select value={filters.departmentId} onChange={(event) => setFilters({ ...filters, departmentId: event.target.value })}><option value="">All departments</option>{departments.map((department) => <option value={department.id} key={department.id}>{department.name}</option>)}</select></label>
+          <label className="care-filter-field"><span>Specialization</span><select value={filters.specialization} onChange={(event) => setFilters({ ...filters, specialization: event.target.value })}><option value="">All specializations</option>{specialties.map((specialty) => <option key={specialty}>{specialty}</option>)}</select></label>
+          <label className="care-filter-field"><span>Staff type</span><select value={filters.staffType} onChange={(event) => setFilters({ ...filters, staffType: event.target.value })}><option value="">All staff</option>{staffTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label>
+          <label className="care-filter-field"><span>Status</span><select value={filters.active} onChange={(event) => setFilters({ ...filters, active: event.target.value })}><option value="">All statuses</option><option value="true">Active</option><option value="false">Inactive</option></select></label>
           <button className="button button-primary care-filter-submit" type="submit">Apply filters</button>
           <button className="button button-secondary care-filter-clear" type="button" onClick={clearFilters}>Clear</button>
         </form>
 
         <div className="care-team-table-heading">
-          <div><h2>Care team members</h2><p>{visibleMembers.length} {visibleMembers.length === 1 ? 'member' : 'members'} · Choose a profile to see its details</p></div>
+          <div><h2>Care team members</h2><p>{totalMembers} {totalMembers === 1 ? 'member' : 'members'} · Choose a profile to see its details</p></div>
           <span><ShieldCheck size={14} /> Role-protected directory</span>
         </div>
         <div className="care-team-table">
           <div className="care-team-table-head"><span>TEAM MEMBER</span><span>DEPARTMENT</span><span>SPECIALIZATION</span><span>ROLE</span><span>CONSULTATION</span><span>DETAILS</span></div>
-          {visibleMembers.map((member, index) => (
+          {loading && <div className="care-team-empty">Loading care-team members…</div>}
+          {!loading && !loadError && members.map((member, index) => (
             <div className="care-team-row" key={member.id}>
-              <div className="care-member-cell"><span className={`care-member-avatar care-avatar-${index % 4}`}>{member.name.split(/\s+/).filter((part) => !['Dr.', 'Dr'].includes(part)).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span><span><b>{member.name}</b><small>{member.active ? 'Active' : 'Inactive'} · {member.id}</small></span></div>
-              <span className="care-team-cell">{member.department || '—'}</span>
-              <span className="care-team-cell">{member.specialty || '—'}</span>
-              <span><span className="care-role-pill">{member.staffType}</span></span>
-              <span className="care-team-cell">{member.fee ? `₹${member.fee.toFixed(2)}` : '—'}</span>
+              <div className="care-member-cell"><span className={`care-member-avatar care-avatar-${index % 4}`}>{`${member.firstName[0] || ''}${member.lastName[0] || ''}`.toUpperCase()}</span><span><b>{member.firstName} {member.lastName}</b><small>{member.active ? 'Active' : 'Inactive'} · {member.id.slice(0, 8)}</small></span></div>
+              <span className="care-team-cell">{member.departmentName || '—'}</span>
+              <span className="care-team-cell">{member.specialization || '—'}</span>
+              <span><span className="care-role-pill">{formatStaffType(member.userType)}</span></span>
+              <span className="care-team-cell">{member.consultationFee ? `₹${member.consultationFee.toFixed(2)}` : '—'}</span>
               <Link className="care-view-button" href={`${basePath}/${member.id}`}>View</Link>
             </div>
           ))}
-          {!visibleMembers.length && <div className="care-team-empty"><Search size={21} /><b>No matching team members</b><span>Try changing your search or filters.</span></div>}
+          {!loading && !loadError && !members.length && <div className="care-team-empty"><Search size={21} /><b>No matching team members</b><span>Try changing your search or filters.</span></div>}
         </div>
+        <div className="care-pagination"><span>Page {totalPages ? page + 1 : 0} of {totalPages}</span><div><button className="button button-secondary" disabled={page <= 0 || loading} onClick={() => setPage((value) => Math.max(0, value - 1))}>Previous</button><button className="button button-secondary" disabled={page + 1 >= totalPages || loading} onClick={() => setPage((value) => value + 1)}>Next</button></div></div>
       </section>
 
       <div className="care-team-footer"><span><ShieldCheck size={14} /> Access to team records depends on your assigned role.</span><Link href={settingsPath}>Workspace settings <ArrowRight size={13} /></Link></div>
       {notice && <div className="inline-notice" role="status">{notice}<button onClick={() => setNotice('')}>Dismiss</button></div>}
 
-      {recordId && loaded && (
+      {recordId && (
         <div className="care-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeDetails(); }}>
           <section className="care-modal" role="dialog" aria-modal="true" aria-labelledby="care-modal-title">
-            <header className="care-modal-header"><h2 id="care-modal-title">{selectedMember ? 'Record details' : 'Team member not found'}</h2><button className="care-modal-close" onClick={closeDetails} aria-label="Close details"><X size={20} /></button></header>
+            <header className="care-modal-header"><h2 id="care-modal-title">{selectedMember ? 'Record details' : availabilityError ? 'Unable to load record' : 'Loading record…'}</h2><button className="care-modal-close" onClick={closeDetails} aria-label="Close details"><X size={20} /></button></header>
             {selectedMember ? (
               <div className="care-modal-body">
-                <div className="care-profile-intro"><span className="care-profile-avatar"><UserRound size={23} /></span><div><h3>{selectedMember.name}</h3><p>{selectedMember.specialty} · {selectedMember.staffType}</p></div><span className={`care-status ${selectedMember.active ? 'is-active' : 'is-inactive'}`}>{selectedMember.active ? 'Active' : 'Inactive'}</span></div>
+                <div className="care-profile-intro"><span className="care-profile-avatar"><UserRound size={23} /></span><div><h3>{selectedMember.firstName} {selectedMember.lastName}</h3><p>{selectedMember.specialization || 'Care team'} · {formatStaffType(selectedMember.userType)}</p></div><span className={`care-status ${selectedMember.active ? 'is-active' : 'is-inactive'}`}>{selectedMember.active ? 'Active' : 'Inactive'}</span></div>
                 <div className="care-profile-fields">
-                  <Info label="Record ID" value={selectedMember.id} /><Info label="Department" value={selectedMember.department || 'Not assigned'} />
+                  <Info label="Record ID" value={selectedMember.id} /><Info label="Department" value={selectedMember.departmentName || 'Not assigned'} />
                   <Info label="Email" value={selectedMember.email} icon={<Mail size={14} />} /><Info label="Phone" value={selectedMember.phone || 'Not provided'} icon={<Phone size={14} />} />
-                  <Info label="Staff type" value={selectedMember.staffType} /><Info label="Specialization" value={selectedMember.specialty || 'Not provided'} />
-                  <Info label="Experience" value={`${selectedMember.experience} years`} /><Info label="Consultation fee" value={selectedMember.fee ? `₹${selectedMember.fee.toFixed(2)}` : 'Not applicable'} />
+                  <Info label="Staff type" value={formatStaffType(selectedMember.userType)} /><Info label="Specialization" value={selectedMember.specialization || 'Not provided'} />
+                  <Info label="Experience" value={`${selectedMember.experienceYears} years`} /><Info label="Consultation fee" value={selectedMember.consultationFee ? `₹${selectedMember.consultationFee.toFixed(2)}` : 'Not applicable'} />
                 </div>
-                <div className="care-availability-heading"><div><h3>Availability</h3><p>Weekly schedule</p></div><CalendarClock size={18} /></div>
-                <div className="care-availability-grid">{selectedMember.availability.map((slot) => <div className="care-availability-slot" key={slot.day}><span>{slot.day}</span><b>{slot.start} – {slot.end}</b><small className={slot.available ? 'slot-available' : ''}>{slot.available ? 'Available' : 'Unavailable'}</small></div>)}</div>
-                <div className="care-profile-dates"><Info label="Created" value={selectedMember.createdAt} /><Info label="Last updated" value="This browser session" /></div>
+                {selectedMember.userType === 'DOCTOR' && <>
+                  <div className="care-availability-heading"><div><h3>Availability</h3><p>Weekly schedule</p></div><CalendarClock size={18} /></div>
+                  {availabilityLoading ? <p className="care-editor-hint">Loading doctor schedule…</p> : availabilityError ? <div className="care-api-error" role="alert">{availabilityError}</div> : availability.length ? <div className="care-availability-grid">{availability.map((slot) => <div className="care-availability-slot" key={slot.id}><span>{formatDay(slot.dayOfWeek)}</span><b>{slot.startTime.slice(0, 5)} – {slot.endTime.slice(0, 5)}</b><small className="slot-available">Every {formatDay(slot.dayOfWeek)} · {slot.slotDurationMinutes}-minute visits</small></div>)}</div> : <p className="care-editor-hint">No weekly hours are set for this doctor.</p>}
+                </>}
+                <div className="care-profile-dates"><Info label="Created" value={new Date(selectedMember.createdAt).toLocaleDateString()} /><Info label="Last updated" value={new Date(selectedMember.updatedAt).toLocaleString()} /></div>
                 <div className="care-modal-actions">
-                  <button className="button button-secondary" onClick={() => openEditor('edit', selectedMember)}>Edit details</button>
-                  <button className="button button-secondary" onClick={() => toggleActive(selectedMember)}>{selectedMember.active ? 'Deactivate' : 'Activate'}</button>
-                  <button className="button button-primary" onClick={() => openEditor('availability', selectedMember)}><Clock3 size={15} /> Update availability</button>
+                  <button className="button button-secondary" onClick={() => openEditor('edit', selectedMember)} disabled={saving}>Edit details</button>
+                  <button className="button button-secondary" onClick={() => toggleActive(selectedMember)} disabled={saving}>{selectedMember.active ? 'Deactivate profile' : 'Reactivate profile'}</button>
+                  {selectedMember.userType === 'DOCTOR' && <button className="button button-primary" onClick={() => openEditor('availability', selectedMember)} disabled={saving || availabilityLoading || Boolean(availabilityError)}><Clock3 size={15} /> Update availability</button>}
                 </div>
-                {notice && <div className="inline-notice" role="status">{notice}<button onClick={() => setNotice('')}>Dismiss</button></div>}
+                {operationError && <div className="care-api-error" role="alert">{operationError}</div>}
               </div>
-            ) : <div className="care-not-found"><p>This sample profile is not in the current browser session.</p><button className="button button-secondary" onClick={closeDetails}><ArrowLeft size={15} /> Back to care team</button></div>}
+            ) : <div className="care-not-found">{availabilityError && <><p>{availabilityError}</p><button className="button button-secondary" onClick={closeDetails}><ArrowLeft size={15} /> Back to care team</button></>}</div>}
           </section>
         </div>
       )}
@@ -311,18 +430,29 @@ export default function CareTeam({ recordId, basePath, settingsPath }: { recordI
             <header className="care-modal-header"><h2 id="care-editor-title">{editor === 'add' ? 'Add team member' : editor === 'edit' ? 'Edit team member' : 'Update availability'}</h2><button className="care-modal-close" onClick={() => setEditor(null)} aria-label="Close form"><X size={20} /></button></header>
             {editor === 'availability' ? (
               <form className="care-editor-form" onSubmit={saveAvailability}>
-                <p className="care-editor-hint">Set the weekly hours for {selectedMember?.name}. Changes are only saved in this browser session.</p>
-                <div className="availability-editor">{availabilityDraft.map((slot, index) => <div className="availability-editor-row" key={slot.day}><label><input type="checkbox" checked={slot.available} onChange={(event) => setAvailabilityDraft((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, available: event.target.checked } : item))} />{slot.day}</label><input aria-label={`${slot.day} start time`} type="time" value={slot.start} onChange={(event) => setAvailabilityDraft((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, start: event.target.value } : item))} /><span>to</span><input aria-label={`${slot.day} end time`} type="time" value={slot.end} onChange={(event) => setAvailabilityDraft((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, end: event.target.value } : item))} /></div>)}</div>
-                <div className="care-editor-actions"><button className="button button-secondary" type="button" onClick={() => setEditor(null)}>Cancel</button><button className="button button-primary" type="submit"><Check size={15} /> Save schedule</button></div>
+                <p className="care-editor-hint">Update this doctor’s weekly availability. Each saved window is stored by Appointment Service.</p>
+                <div className="availability-editor">
+                  {availabilityDraft.map((slot, index) => <div className={`availability-editor-row ${slot.removed ? 'availability-removed' : ''}`} key={slot.id || `new-${index}`}>
+                    <select aria-label="Day of week" value={slot.dayOfWeek} disabled={slot.removed} onChange={(event) => setAvailabilityDraft((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, dayOfWeek: event.target.value } : item))}>{weekDays.map((day) => <option key={day} value={day}>{formatDay(day)}</option>)}</select>
+                    <input aria-label="Start time" type="time" required value={slot.startTime} disabled={slot.removed} onChange={(event) => setAvailabilityDraft((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, startTime: event.target.value } : item))} />
+                    <span>to</span>
+                    <input aria-label="End time" type="time" required value={slot.endTime} disabled={slot.removed} onChange={(event) => setAvailabilityDraft((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, endTime: event.target.value } : item))} />
+                    <button className="availability-remove" type="button" aria-label={slot.removed ? 'Restore availability window' : 'Remove availability window'} onClick={() => setAvailabilityDraft((current) => slot.isNew ? current.filter((_, itemIndex) => itemIndex !== index) : current.map((item, itemIndex) => itemIndex === index ? { ...item, removed: !item.removed } : item))}>{slot.removed ? 'Undo' : <Trash2 size={15} />}</button>
+                  </div>)}
+                </div>
+                <button className="button button-secondary availability-add" type="button" onClick={() => setAvailabilityDraft((current) => [...current, { id: crypto.randomUUID(), doctorId: selectedMember?.id || '', dayOfWeek: 'MONDAY', startTime: '09:00', endTime: '17:00', slotDurationMinutes: 30, effectiveFrom: today(), effectiveTo: null, active: true, removed: false, isNew: true }])}><Plus size={14} /> Add time window</button>
+                {operationError && <div className="care-api-error" role="alert">{operationError}</div>}
+                <div className="care-editor-actions"><button className="button button-secondary" type="button" onClick={() => setEditor(null)} disabled={saving}>Cancel</button><button className="button button-primary" type="submit" disabled={saving}><Check size={15} /> {saving ? 'Saving…' : 'Save schedule'}</button></div>
               </form>
             ) : (
               <form className="care-editor-form" onSubmit={saveMember}>
-                <p className="care-editor-hint">This form updates the browser-session preview only.</p>
-                <label>Full name<input required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="e.g. Dr. Ananya Shah" /></label>
-                <div className="care-form-two-col"><label>Email<input type="email" required value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} /></label><label>Phone<input value={draft.phone} onChange={(event) => setDraft({ ...draft, phone: event.target.value })} /></label></div>
-                <div className="care-form-two-col"><label>Staff type<select value={draft.staffType} onChange={(event) => setDraft({ ...draft, staffType: event.target.value as StaffType })}>{(['Doctor', 'Nurse', 'Pharmacist', 'Technician'] as StaffType[]).map((type) => <option key={type}>{type}</option>)}</select></label><label>Department<input required value={draft.department} onChange={(event) => setDraft({ ...draft, department: event.target.value })} placeholder="e.g. Cardiology" /></label></div>
-                <div className="care-form-three-col"><label>Specialization<input value={draft.specialty} onChange={(event) => setDraft({ ...draft, specialty: event.target.value })} /></label><label>Experience (years)<input type="number" min="0" value={draft.experience} onChange={(event) => setDraft({ ...draft, experience: event.target.value })} /></label><label>Consultation fee<input type="number" min="0" value={draft.fee} onChange={(event) => setDraft({ ...draft, fee: event.target.value })} /></label></div>
-                <div className="care-editor-actions"><button className="button button-secondary" type="button" onClick={() => setEditor(null)}>Cancel</button><button className="button button-primary" type="submit"><Check size={15} /> {editor === 'add' ? 'Add member' : 'Save details'}</button></div>
+                <div className="care-form-two-col"><label>First name<input required maxLength={80} value={draft.firstName} onChange={(event) => setDraft({ ...draft, firstName: event.target.value })} /></label><label>Last name<input required maxLength={80} value={draft.lastName} onChange={(event) => setDraft({ ...draft, lastName: event.target.value })} /></label></div>
+                <div className="care-form-two-col"><label>Email<input type="email" required maxLength={254} disabled={editor === 'edit'} value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} /></label><label>Phone<input maxLength={32} value={draft.phone} onChange={(event) => setDraft({ ...draft, phone: event.target.value })} /></label></div>
+                <div className="care-form-two-col"><label>Staff type<select value={draft.userType} disabled={editor === 'edit'} onChange={(event) => setDraft({ ...draft, userType: event.target.value as StaffType })}>{staffTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></label><label>Department<select required value={draft.departmentId} onChange={(event) => setDraft({ ...draft, departmentId: event.target.value })}><option value="">Select department</option>{activeDepartments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select></label></div>
+                <div className="care-form-three-col"><label>Specialization<input maxLength={120} value={draft.specialization} onChange={(event) => setDraft({ ...draft, specialization: event.target.value })} /></label><label>Experience (years)<input type="number" min="0" max="80" step="1" required value={draft.experienceYears} onChange={(event) => setDraft({ ...draft, experienceYears: event.target.value })} /></label><label>Consultation fee<input type="number" min="0" step="0.01" required value={draft.consultationFee} onChange={(event) => setDraft({ ...draft, consultationFee: event.target.value })} /></label></div>
+                {editor === 'add' && <p className="care-editor-hint">This creates a profile in UserService. It does not create a Keycloak login account.</p>}
+                {operationError && <div className="care-api-error" role="alert">{operationError}</div>}
+                <div className="care-editor-actions"><button className="button button-secondary" type="button" onClick={() => setEditor(null)} disabled={saving}>Cancel</button><button className="button button-primary" type="submit" disabled={saving || !departments.length}><Check size={15} /> {saving ? 'Saving…' : editor === 'add' ? 'Add member' : 'Save details'}</button></div>
               </form>
             )}
           </section>
@@ -332,31 +462,18 @@ export default function CareTeam({ recordId, basePath, settingsPath }: { recordI
   );
 }
 
-function Info({ label, value, icon }: { label: string; value: string; icon?: ReactNode }) {
-  return <div className="care-info-field"><small>{label}</small><b>{icon}{value}</b></div>;
+function availabilityPayload(slot: AvailabilityDraft, doctorId: string) {
+  return {
+    doctorId,
+    dayOfWeek: slot.dayOfWeek,
+    startTime: slot.startTime,
+    endTime: slot.endTime,
+    slotDurationMinutes: slot.slotDurationMinutes,
+    effectiveFrom: slot.effectiveFrom || today(),
+    effectiveTo: slot.effectiveTo,
+  };
 }
 
-function isCareMember(value: unknown): value is CareMember {
-  if (typeof value !== 'object' || value === null) return false;
-  const member = value as Record<string, unknown>;
-  return typeof member.id === 'string'
-    && typeof member.name === 'string'
-    && typeof member.email === 'string'
-    && typeof member.phone === 'string'
-    && typeof member.department === 'string'
-    && typeof member.specialty === 'string'
-    && typeof member.experience === 'number'
-    && typeof member.fee === 'number'
-    && typeof member.active === 'boolean'
-    && typeof member.createdAt === 'string'
-    && ['Doctor', 'Nurse', 'Pharmacist', 'Technician'].includes(String(member.staffType))
-    && Array.isArray(member.availability)
-    && member.availability.every((slot: unknown) => {
-      if (typeof slot !== 'object' || slot === null) return false;
-      const schedule = slot as Record<string, unknown>;
-      return typeof schedule.day === 'string'
-        && typeof schedule.start === 'string'
-        && typeof schedule.end === 'string'
-        && typeof schedule.available === 'boolean';
-    });
+function Info({ label, value, icon }: { label: string; value: string; icon?: React.ReactNode }) {
+  return <div className="care-info-field"><small>{label}</small><b>{icon}{value}</b></div>;
 }

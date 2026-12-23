@@ -2,6 +2,8 @@ package com.chikitsaspace.userservice.service;
 
 import com.chikitsaspace.userservice.dto.request.UserProfileRequest;
 import com.chikitsaspace.userservice.dto.request.UserProfileUpdateRequest;
+import com.chikitsaspace.userservice.dto.request.CareTeamMemberRequest;
+import com.chikitsaspace.userservice.dto.request.CareTeamMemberUpdateRequest;
 import com.chikitsaspace.userservice.dto.response.UserProfileResponse;
 import com.chikitsaspace.userservice.entity.Address;
 import com.chikitsaspace.userservice.entity.Department;
@@ -13,6 +15,8 @@ import com.chikitsaspace.userservice.mapper.UserProfileMapper;
 import com.chikitsaspace.userservice.repository.DepartmentRepository;
 import com.chikitsaspace.userservice.repository.UserProfileRepository;
 import java.util.List;
+import java.util.EnumSet;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -21,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UserProfileServiceImpl implements UserProfileService {
+    private static final Set<UserType> CARE_TEAM_TYPES = EnumSet.of(
+            UserType.DOCTOR, UserType.NURSE, UserType.PHARMACIST, UserType.LAB_TECHNICIAN);
     private final UserProfileRepository profiles;
     private final DepartmentRepository departments;
     private final UserProfileMapper mapper;
@@ -82,6 +88,64 @@ public class UserProfileServiceImpl implements UserProfileService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Page<UserProfileResponse> searchCareTeam(UserType staffType, Boolean active, UUID departmentId,
+            String specialization, String query, Pageable pageable) {
+        validateCareTeamType(staffType);
+        return profiles.searchCareTeam(CARE_TEAM_TYPES, staffType, active, departmentId,
+                clean(specialization), clean(query), pageable).map(mapper::toResponse);
+    }
+
+    @Override
+    @Transactional
+    public UserProfileResponse createCareTeamMember(CareTeamMemberRequest request) {
+        validateCareTeamType(request.userType());
+        if (profiles.existsByEmailIgnoreCase(request.email())) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.CONFLICT, "A user with this email already exists");
+        }
+        UserProfile profile = new UserProfile();
+        profile.setFirstName(request.firstName().trim());
+        profile.setLastName(request.lastName().trim());
+        profile.setEmail(request.email().trim().toLowerCase(java.util.Locale.ROOT));
+        profile.setPhone(request.phone());
+        profile.setUserType(request.userType());
+        profile.setDepartment(requireActiveDepartment(request.departmentId()));
+        profile.setSpecialization(clean(request.specialization()));
+        profile.setExperienceYears(request.experienceYears());
+        profile.setConsultationFee(request.consultationFee());
+        return mapper.toResponse(profiles.save(profile));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public UserProfileResponse getCareTeamMember(UUID id) {
+        return mapper.toResponse(requireCareTeamMember(id));
+    }
+
+    @Override
+    @Transactional
+    public UserProfileResponse updateCareTeamMember(UUID id, CareTeamMemberUpdateRequest request) {
+        UserProfile profile = requireCareTeamMember(id);
+        profile.setFirstName(request.firstName().trim());
+        profile.setLastName(request.lastName().trim());
+        profile.setPhone(request.phone());
+        profile.setDepartment(requireActiveDepartment(request.departmentId()));
+        profile.setSpecialization(clean(request.specialization()));
+        profile.setExperienceYears(request.experienceYears());
+        profile.setConsultationFee(request.consultationFee());
+        return mapper.toResponse(profiles.save(profile));
+    }
+
+    @Override
+    @Transactional
+    public UserProfileResponse setCareTeamMemberStatus(UUID id, boolean active) {
+        UserProfile profile = requireCareTeamMember(id);
+        profile.setActive(active);
+        return mapper.toResponse(profiles.save(profile));
+    }
+
+    @Override
     @Transactional
     public UserProfileResponse update(UUID id, UserProfileUpdateRequest request) {
         UserProfile profile = profiles.findById(id).orElseThrow(() -> new UserNotFoundException(id));
@@ -127,5 +191,28 @@ public class UserProfileServiceImpl implements UserProfileService {
     private boolean hasAddress(UserProfileUpdateRequest r) {
         return r.addressLine1() != null || r.addressLine2() != null || r.city() != null || r.state() != null
                 || r.postalCode() != null || r.country() != null;
+    }
+
+    private Department requireActiveDepartment(UUID departmentId) {
+        Department department = departments.findById(departmentId)
+                .orElseThrow(() -> new DepartmentNotFoundException(departmentId));
+        if (!department.isActive()) throw new IllegalArgumentException("Department is inactive");
+        return department;
+    }
+
+    private UserProfile requireCareTeamMember(UUID id) {
+        UserProfile profile = profiles.findById(id).orElseThrow(() -> new UserNotFoundException(id));
+        validateCareTeamType(profile.getUserType());
+        return profile;
+    }
+
+    private void validateCareTeamType(UserType userType) {
+        if (userType != null && !CARE_TEAM_TYPES.contains(userType)) {
+            throw new IllegalArgumentException("User type is not a care-team staff type");
+        }
+    }
+
+    private String clean(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 }
