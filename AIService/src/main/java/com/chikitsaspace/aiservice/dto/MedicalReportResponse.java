@@ -13,5 +13,6 @@ public record MedicalReportResponse(
         Instant createdAt,
         String reviewedBy,
         Instant reviewedAt,
-        String reviewNote) {
+        String reviewNote,
+        boolean externalProcessingConsent) {
 }

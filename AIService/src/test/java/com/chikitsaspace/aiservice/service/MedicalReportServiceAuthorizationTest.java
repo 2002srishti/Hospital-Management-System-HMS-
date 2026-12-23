@@ -1,8 +1,11 @@
 package com.chikitsaspace.aiservice.service;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -10,6 +13,7 @@ import com.chikitsaspace.aiservice.client.AppointmentServiceClient;
 import com.chikitsaspace.aiservice.client.UserServiceClient;
 import com.chikitsaspace.aiservice.dto.MedicalReportResponse;
 import com.chikitsaspace.aiservice.entity.MedicalReport;
+import com.chikitsaspace.aiservice.entity.ReportStatus;
 import com.chikitsaspace.aiservice.repository.MedicalReportRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
@@ -66,6 +70,24 @@ class MedicalReportServiceAuthorizationTest {
         assertThrows(
                 AccessDeniedException.class,
                 () -> service.get(REPORT_ID, authentication("doctor-sub", "DOCTOR")));
+    }
+
+    @Test
+    void includesReportsAwaitingSummaryAndExposesConsentToAuthorizedClinicians() {
+        MedicalReport awaitingConsent = new MedicalReport(
+                PATIENT_ID, "patient-sub", "awaiting-consent.txt", "text/plain", "report text", false);
+        MedicalReport awaitingReview = report();
+        when(reports.findByStatusInOrderByCreatedAtAsc(anyCollection()))
+                .thenReturn(List.of(awaitingConsent, awaitingReview));
+        when(users.getCurrentProfile()).thenReturn(Map.of("id", DOCTOR_ID.toString()));
+        when(appointments.getDoctorAppointments(DOCTOR_ID))
+                .thenReturn(List.of(Map.of("patientId", PATIENT_ID.toString())));
+
+        List<MedicalReportResponse> response = service.reviewQueue(authentication("doctor-sub", "DOCTOR"));
+
+        assertEquals(2, response.size());
+        assertFalse(response.get(0).externalProcessingConsent());
+        assertEquals(ReportStatus.PENDING_SUMMARY, response.get(0).status());
     }
 
     private MedicalReport report() {

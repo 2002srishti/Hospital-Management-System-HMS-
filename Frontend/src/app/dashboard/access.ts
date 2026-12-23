@@ -15,10 +15,10 @@ export async function authorizeDashboard(role: string) {
  return {role:expected,roleKey,identity};
 }
 export const permittedSections:Record<string,string[]>={
- PATIENT:['appointments','care-team','prescriptions','billing','health-records','settings','profile'],
- DOCTOR:['appointments','patients','prescriptions','availability','settings','profile'],
- ADMIN:['users','doctors','appointments','departments','billing','reports','settings','profile'],
- SUPER_ADMIN:['users','doctors','appointments','departments','billing','reports','settings','profile'],
+ PATIENT:['appointments','care-team','prescriptions','billing','health-records','ai-tools','settings','profile'],
+ DOCTOR:['appointments','patients','prescriptions','availability','ai-tools','settings','profile'],
+ ADMIN:['users','doctors','appointments','departments','billing','reports','ai-tools','settings','profile'],
+ SUPER_ADMIN:['users','doctors','appointments','departments','billing','reports','ai-tools','settings','profile'],
  RECEPTIONIST:['appointments','patients','doctors','billing','settings','profile'],
  PHARMACIST:['prescriptions','patients','settings','profile'],
  LAB_TECHNICIAN:['lab-queue','patients','settings','profile']

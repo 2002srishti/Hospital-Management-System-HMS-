@@ -102,7 +102,8 @@ public class MedicalReportService {
     }
 
     public List<MedicalReportResponse> reviewQueue(Authentication authentication) {
-        List<MedicalReport> queue = reports.findByStatusOrderByCreatedAtAsc(ReportStatus.PENDING_REVIEW);
+        List<MedicalReport> queue = reports.findByStatusInOrderByCreatedAtAsc(
+                List.of(ReportStatus.PENDING_SUMMARY, ReportStatus.PENDING_REVIEW, ReportStatus.FAILED));
         if (hasRole(authentication, "ADMIN") || hasRole(authentication, "SUPER_ADMIN")) {
             return queue.stream().map(report -> toResponse(report, true)).toList();
         }
@@ -168,7 +169,8 @@ public class MedicalReportService {
                 report.getCreatedAt(),
                 report.getReviewedBy(),
                 report.getReviewedAt(),
-                report.getReviewNote());
+                report.getReviewNote(),
+                report.isExternalProcessingConsent());
     }
 
     private MedicalReportSummary readSummary(String json) {
