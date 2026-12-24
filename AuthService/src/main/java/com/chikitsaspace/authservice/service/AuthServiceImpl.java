@@ -6,33 +6,26 @@ import com.chikitsaspace.authservice.dto.request.UserRegistrationRequest;
 import com.chikitsaspace.authservice.dto.request.InternalUserRegistrationRequest;
 import com.chikitsaspace.authservice.dto.response.UserDetailsResponse;
 import com.chikitsaspace.authservice.dto.response.UserRegistrationResponse;
-import com.chikitsaspace.authservice.entity.UserRoleMapping;
 import com.chikitsaspace.authservice.enums.AccountStatus;
 import com.chikitsaspace.authservice.enums.UserRole;
-import com.chikitsaspace.authservice.repository.UserRoleMappingRepository;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AuthServiceImpl implements AuthService {
     private final KeycloakClient keycloak;
-    private final UserRoleMappingRepository mappings;
     private final UserServiceClient userService;
 
-    public AuthServiceImpl(KeycloakClient keycloak, UserRoleMappingRepository mappings,
-            UserServiceClient userService) {
+    public AuthServiceImpl(KeycloakClient keycloak, UserServiceClient userService) {
         this.keycloak = keycloak;
-        this.mappings = mappings;
         this.userService = userService;
     }
 
     @Override
-    @Transactional
     public UserRegistrationResponse register(Jwt jwt, UserRegistrationRequest request) {
         if (jwt == null || jwt.getSubject() == null || jwt.getSubject().isBlank())
             throw new IllegalArgumentException("A valid Keycloak identity is required");
@@ -49,8 +42,6 @@ public class AuthServiceImpl implements AuthService {
         if (currentRoles.stream().anyMatch(role -> role != UserRole.PATIENT))
             throw new IllegalArgumentException("Only identities without an internal role can self-register as patients");
         if (currentRoles.isEmpty()) keycloak.assignRoles(keycloakId, Set.of(UserRole.PATIENT));
-        if (mappings.findByKeycloakUserId(keycloakId).isEmpty())
-            mappings.save(new UserRoleMapping(keycloakId, UserRole.PATIENT, AccountStatus.ACTIVE));
         Map<String, Object> profileBody = new HashMap<>();
         profileBody.put("firstName", firstName); profileBody.put("lastName", lastName);
         profileBody.put("email", email.trim().toLowerCase(java.util.Locale.ROOT));
@@ -76,7 +67,6 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    @Transactional
     public UserRegistrationResponse createInternalUser(Jwt caller, InternalUserRegistrationRequest request) {
         if (caller == null || caller.getSubject() == null || caller.getSubject().isBlank())
             throw new org.springframework.security.access.AccessDeniedException("Authenticated administrator is required");
@@ -101,7 +91,6 @@ public class AuthServiceImpl implements AuthService {
             profileBody.put("userType", request.userType().name());
             profileBody.put("keycloakUserId", keycloakId);
             Map<String, Object> profile = userService.provisionUser(profileBody);
-            mappings.save(new UserRoleMapping(keycloakId, request.userType(), AccountStatus.ACTIVE));
             Object profileId = profile == null ? null : profile.get("id");
             String inviteMessage = "Account created; password setup is required in Keycloak.";
             try {
@@ -127,35 +116,25 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public UserDetailsResponse getUser(String userId) {
         Map<String, Object> user = keycloak.getUser(userId);
-        List<UserRoleMapping> stored = mappings.findByKeycloakUserId(userId);
-        AccountStatus status = stored.stream().map(UserRoleMapping::getAccountStatus).findFirst()
-                .orElse(Boolean.TRUE.equals(user.get("enabled")) ? AccountStatus.ACTIVE : AccountStatus.INACTIVE);
+        boolean enabled = Boolean.TRUE.equals(user.get("enabled"));
+        AccountStatus status = enabled ? AccountStatus.ACTIVE : AccountStatus.INACTIVE;
         return new UserDetailsResponse(userId, string(user.get("username")), string(user.get("email")),
-                string(user.get("firstName")), string(user.get("lastName")), Boolean.TRUE.equals(user.get("enabled")),
-                status, keycloak.getRoles(userId));
+                string(user.get("firstName")), string(user.get("lastName")), enabled, status, keycloak.getRoles(userId));
     }
 
     @Override public List<UserRole> getRoles(String userId) { return keycloak.getRoles(userId); }
 
     @Override
-    @Transactional
     public List<UserRole> setRoles(String userId, Set<UserRole> roles) {
         keycloak.getUser(userId);
         keycloak.assignRoles(userId, roles);
-        mappings.deleteByKeycloakUserId(userId);
-        mappings.saveAll(roles.stream().map(role -> new UserRoleMapping(userId, role, AccountStatus.ACTIVE)).toList());
         return List.copyOf(roles);
     }
 
     @Override
-    @Transactional
     public AccountStatus setEnabled(String userId, boolean enabled) {
         keycloak.setEnabled(userId, enabled);
-        List<UserRoleMapping> userMappings = mappings.findByKeycloakUserId(userId);
-        AccountStatus status = enabled ? AccountStatus.ACTIVE : AccountStatus.INACTIVE;
-        userMappings.forEach(mapping -> mapping.setAccountStatus(status));
-        mappings.saveAll(userMappings);
-        return status;
+        return enabled ? AccountStatus.ACTIVE : AccountStatus.INACTIVE;
     }
 
     @Override public Map<String, Object> refresh(String refreshToken) { return keycloak.refresh(refreshToken); }

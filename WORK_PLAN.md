@@ -10,8 +10,8 @@ This file tracks the requested integration checklist between sessions.
 
 ## 2. Service infrastructure — files prepared, runtime verification pending
 
-- Root `docker-compose.yml` starts PostgreSQL with a database per service, Kafka, Keycloak and all six services.
-- PostgreSQL init SQL creates `userservice`, `authservice`, `appointmentservice`, `billingservice`, `prescriptionservice`, and `aiservice`.
+- Root `docker-compose.yml` starts PostgreSQL databases for stateful services, Kafka, Keycloak and all six services.
+- PostgreSQL init SQL creates `userservice`, `appointmentservice`, `billingservice`, `prescriptionservice`, and `aiservice`; AuthService uses Keycloak for identity, roles, and enabled status and has no application database.
 - Kafka init creates `appointment.events` and `prescription.events`.
 - `docker compose config --quiet` passed.
 - Docker Engine was unavailable, so the containers and Flyway migrations have not been started or verified.

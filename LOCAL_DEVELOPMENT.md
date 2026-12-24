@@ -18,13 +18,15 @@ This Compose stack is for local development only. It starts the six Spring servi
    docker compose ps
    ```
 
-   PostgreSQL's initialization script creates the six service databases in the `postgres` container. Keycloak uses its own PostgreSQL container and database. If the database volume has already been initialized, Docker will not rerun the initialization script automatically.
+   PostgreSQL's initialization script creates the five service databases used for application data in the `postgres` container. AuthService uses Keycloak as the source of truth for identities, roles, and enabled status; UserService owns user profiles. Keycloak uses its own PostgreSQL container and database. If the database volume has already been initialized, Docker will not rerun the initialization script automatically.
 
    If you are upgrading an existing `postgres_data` volume from the earlier five-service stack, create the new AI database once:
 
    ```powershell
    docker compose exec postgres psql -U postgres -d postgres -c "CREATE DATABASE aiservice;"
    ```
+
+   Existing volumes may still contain the old `authservice` database. AuthService no longer connects to it, and new volumes do not create it. It is not dropped automatically; after backing up any data you need, remove that unused database separately if desired.
 
 4. Keycloak imports the `chikitsaspace` realm from `Keycloak/init/realms/chikitsaspace-realm.json` on first startup. It creates the `auth-service` confidential client and the `hms-web` public client. The sample confidential client secret must match `KEYCLOAK_CLIENT_SECRET` in `.env`. For non-local use, rotate the secret and use secure secret storage. The service account is granted `AUTH_SERVICE` and the user-management roles required by AuthService.
 
@@ -50,7 +52,7 @@ This Compose stack is for local development only. It starts the six Spring servi
 
 | Service | URL | Database |
 |---|---|---|
-| AuthService | `http://localhost:8081` | `authservice` |
+| AuthService | `http://localhost:8081` | Keycloak |
 | UserService | `http://localhost:8082` | `userservice` |
 | AppointmentService | `http://localhost:8083` | `appointmentservice` |
 | BillingService | `http://localhost:8084` | `billingservice` |

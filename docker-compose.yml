@@ -123,9 +123,6 @@ services:
     build: ./AuthService
     restart: unless-stopped
     environment:
-      DATABASE_URL: jdbc:postgresql://postgres:5432/authservice
-      DATABASE_USERNAME: postgres
-      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       KEYCLOAK_ISSUER_URI: http://localhost:8080/realms/chikitsaspace
       KEYCLOAK_JWKS_URI: http://keycloak:8080/realms/chikitsaspace/protocol/openid-connect/certs
       KEYCLOAK_BASE_URL: http://keycloak:8080
@@ -146,8 +143,6 @@ services:
       retries: 12
       start_period: 45s
     depends_on:
-      postgres:
-        condition: service_healthy
       keycloak:
         condition: service_started
       userservice:
