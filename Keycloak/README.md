@@ -2,6 +2,28 @@
 
 This folder starts Keycloak with a PostgreSQL database for normal local development.
 
+## Deploy on Render
+
+The `Dockerfile` builds an optimized Keycloak 26 image with PostgreSQL support and imports the realm JSON files at startup. In Render, create a Web Service named `medicore-keycloak` using **Docker**, branch `main`, region **Oregon (US West)**, and **Free** compute for initial testing. Set **Root Directory** to `Keycloak` and **Dockerfile Path** to `Dockerfile`. The local Compose files remain for development and are not used by this service.
+
+Add these environment variables in the Render service settings:
+
+| Variable | Value |
+| --- | --- |
+| `KC_DB` | `postgres` |
+| `KC_DB_URL` | `jdbc:postgresql://dpg-dcm01bifngtc73e29mk0-a:5432/keycloakdb` |
+| `KC_DB_USERNAME` | `medicore_user` |
+| `KC_DB_PASSWORD` | Rotated Render database password; set in Render only |
+| `KC_HTTP_ENABLED` | `true` |
+| `KC_PROXY_HEADERS` | `xforwarded` |
+| `KC_BOOTSTRAP_ADMIN_USERNAME` | Your chosen admin username |
+| `KC_BOOTSTRAP_ADMIN_PASSWORD` | Strong, unique password; set in Render only |
+| `KC_HOSTNAME` | The assigned HTTPS URL for this Render service |
+
+Use the Render PostgreSQL **internal** connection details for `KC_DB_URL`, `KC_DB_USERNAME`, and `KC_DB_PASSWORD`. Replace the example URL if Render shows a different internal host or database name. Do not add database or admin passwords to this repository.
+
+After the frontend is deployed, update the `hms-web` client’s `redirectUris` and `webOrigins` in `init/realms/chikitsaspace-realm.json` to the deployed frontend origin, then redeploy or update the client in the Keycloak admin console. Until then, those entries remain configured for local development.
+
 ## Requirements
 
 - Docker with the Compose plugin

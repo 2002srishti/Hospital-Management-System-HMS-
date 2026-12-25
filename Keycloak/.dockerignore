@@ -1,0 +1,6 @@
+.env
+.env.*
+docker-compose.yml
+README.md
+start.sh
+stop.sh
